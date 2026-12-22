@@ -462,19 +462,6 @@ function renderInfo(){
   const L=LAYERS.find(function(x){return x.id===selected});
   el.innerHTML='<h2 style="color:'+L.ui+'">'+L.name+'</h2><p class="sci">'+L.sci+'</p><h3>Apa ini</h3><p>'+L.what+'</p><h3>Fungsi</h3><p>'+L.fn+'</p><h3>Tahukah kamu</h3><p>'+L.fact+'</p>'+(H.notes&&H.notes[L.id]?'<h3>Pada '+H.short+'</h3><p>'+H.notes[L.id]+'</p>':'');
 }
-/* narasi: suara bawaan perangkat (gratis, tanpa internet di banyak HP). Teks dibacakan per kalimat */
-let talk=0;const SY=window.speechSynthesis;if(SY)try{SY.getVoices()}catch(e){}
-function idVoice(){const v=SY?SY.getVoices():[];return v.find(function(q){return /^(id|in)([-_]|$)/i.test(q.lang)})||null}
-function talkUi(){$('#bTalk').setAttribute('aria-pressed',talk?'true':'false');$('#bTalk').querySelector('span').textContent=talk?'Berhenti':'Dengarkan'}
-function hush(){talk=0;if(SY)SY.cancel();talkUi()}
-function speak(){
-  if(talk){hush();return}
-  if(!SY){toast('Peramban ini belum mendukung suara.');return}
-  const v=idVoice();if(!v&&SY.getVoices().length){toast('Suara Bahasa Indonesia belum terpasang di perangkat ini.');return}
-  const parts=[];$('#info').querySelectorAll('h2,h3,p').forEach(function(e){(e.textContent.match(/[^.!?]+[.!?]*/g)||[]).forEach(function(q){if(q.trim())parts.push(q.trim())})});
-  const me=Date.now();talk=me;talkUi();SY.cancel();let i=0;
-  (function next(){if(talk!==me)return;if(i>=parts.length){hush();return}const u=new SpeechSynthesisUtterance(parts[i++]);u.lang='id-ID';if(v)u.voice=v;u.rate=0.96;u.onend=next;u.onerror=function(e){if(talk===me)hush()};SY.speak(u)})();
-}
 function shareUrl(){const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('objek',HEROES[curHero].id);return u.toString()}
 function share(){
   const u=shareUrl(),H=HEROES[curHero];
@@ -483,7 +470,7 @@ function share(){
   if(navigator.clipboard)navigator.clipboard.writeText(u).then(ok,no);else no();
 }
 function select(id){
-  hush();selected=id;
+  selected=id;
   if(id&&!S.found[fk(id)]){S.found[fk(id)]=1;award(20,isAnimal()?'bagian tubuh baru':'lapisan baru');checkMission()}
   if(isAnimal()&&id){const dd=D.depthFor?D.depthFor(id):{kulit:0,otot:0.32,rangka:0.68}[id];dState.depthT=dd!==undefined?dd:1;const sl=$('#depth');if(sl)sl.value=Math.round(dState.depthT*100);if(anOf(subject).flower)sunCaption()}
   renderChips();renderInfo();
@@ -621,8 +608,8 @@ $('#modal').addEventListener('click',function(e){
 $('#bJournal').addEventListener('click',openJournal);
 $('#bQuizW').addEventListener('click',startQuiz);
 $('#dQuiz').addEventListener('click',startQuiz);
-$('#bBack').addEventListener('click',function(){hush();exitDissect()});
-$('#bTalk').addEventListener('click',speak);$('#bShare').addEventListener('click',share);
+$('#bBack').addEventListener('click',exitDissect);
+$('#bShare').addEventListener('click',share);
 $('#chips').addEventListener('click',function(e){const b=e.target.closest('.chip');if(b)select(selected===b.dataset.id?null:b.dataset.id)});
 $('#tWater').addEventListener('change',function(e){waterFlow.pts.visible=e.target.checked});
 $('#tSugar').addEventListener('change',function(e){sugarFlow.pts.visible=e.target.checked});
@@ -909,7 +896,7 @@ setTimeout(function(){$('#loading').style.display='none'},700);
 /* link langsung ke satu objek: ?objek=harimau (tambah &kuis=1 untuk langsung ke kuis) */
 {const q=new URLSearchParams(location.search),id=q.get('objek'),i=id?HEROES.findIndex(function(h){return h.id===id}):-1;
   if(i>=0){const H=HEROES[i];P.x=H.x+4;P.z=H.z+5;P.y=heightAt(P.x,P.z);P.eyeS=0;cam.yaw=Math.atan2(4,5);terrain.update(P,true);doEnter(i);if(q.get('kuis')==='1')setTimeout(function(){if(mode==='dissect')startQuiz()},2600)}}
-if(DEBUG)window.__hi={speak:speak,shareUrl:shareUrl,beh:beh,S:S,hero:function(i){const H=HEROES[i],o=heroObjs[i],a=AN.find(function(q){return q.hi===i});return {x:H.x,z:H.z,y:o.y,t:H.top,d:a?a.spec.hitR*2.6+0.6:9}},AN:AN,ids:function(){return HEROES.map(function(h){return h.id})},oasis:function(){return desert.oasis},sky:sky,setSky:setSky,setT:function(v){tDay=v},enter:function(i){doEnter(i)},enterFx:enterDissect,exit:exitDissect,select:select,P:P,cam:cam,startQuiz:startQuiz,openJournal:openJournal,renderer:renderer,world:world,veg:veg,sky:sky,applyQuality:applyQuality,setTime:function(t){tDay=t},look:function(i,d){const H=HEROES[i];d=d||11;const L=Math.hypot(H.x,H.z-2)||1;P.x=H.x+(0-H.x)/L*d;P.z=H.z+(2-H.z)/L*d;P.y=heightAt(P.x,P.z);cam.yaw=Math.atan2(P.x-H.x,P.z-H.z);cam.pitch=0.22},getMode:function(){return mode},nav:nav,h:heightAt,terrain:terrain,wcam:wcam,THREE:THREE,fx:function(){return [camFx&&camFx.t,camFx&&camFx.dir,dIntro&&dIntro.t]},ds:function(){return dState},fishW:fishW};
+if(DEBUG)window.__hi={shareUrl:shareUrl,beh:beh,S:S,hero:function(i){const H=HEROES[i],o=heroObjs[i],a=AN.find(function(q){return q.hi===i});return {x:H.x,z:H.z,y:o.y,t:H.top,d:a?a.spec.hitR*2.6+0.6:9}},AN:AN,ids:function(){return HEROES.map(function(h){return h.id})},oasis:function(){return desert.oasis},sky:sky,setSky:setSky,setT:function(v){tDay=v},enter:function(i){doEnter(i)},enterFx:enterDissect,exit:exitDissect,select:select,P:P,cam:cam,startQuiz:startQuiz,openJournal:openJournal,renderer:renderer,world:world,veg:veg,sky:sky,applyQuality:applyQuality,setTime:function(t){tDay=t},look:function(i,d){const H=HEROES[i];d=d||11;const L=Math.hypot(H.x,H.z-2)||1;P.x=H.x+(0-H.x)/L*d;P.z=H.z+(2-H.z)/L*d;P.y=heightAt(P.x,P.z);cam.yaw=Math.atan2(P.x-H.x,P.z-H.z);cam.pitch=0.22},getMode:function(){return mode},nav:nav,h:heightAt,terrain:terrain,wcam:wcam,THREE:THREE,fx:function(){return [camFx&&camFx.t,camFx&&camFx.dir,dIntro&&dIntro.t]},ds:function(){return dState},fishW:fishW};
 
 let last=performance.now(),paused=false,edgeT=-99;
 /* suasana bioma: kabut, rona langit, dan nama wilayah saat berpindah */
