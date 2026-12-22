@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { merge, C, setSH, ell, limb, tube, cone, rel, hairTexture, furMat, addEyes, quadSkeleton, brainGeo } from '../animal.js';
+import { merge, C, setSH, ell, limb, tube, cone, rel, hairTexture, furMat, addEyes, faceKit, quadSkeleton, brainGeo } from '../animal.js';
 import { lerp } from '../util.js';
 
 /* Spec UNTA ARAB (Camelus dromedarius), satu punuk. Model menghadap +x, tanah di y = -3.0. Satuan ~0,38 m. */
@@ -31,9 +31,10 @@ export default {
   },
   skinMats() { const m = furMat(sandy(), [0.85, 0.72, 0.55], 0.95); return { body: m, head: m, tail: m, legs: m }; },
   face(A, HP) {
-    const mats = addEyes(A.head, HP, { p: [4.05, 2.12, 0.27], r: 0.12, scale: [1, 0.9, 0.8], iris: [0.25, 0.15, 0.08], pupil: 'bar', side: true });
+    const mats = addEyes(A.head, HP, { p: [4.05, 2.12, 0.27], r: 0.12, lid: [0.42, 0.31, 0.2], open: 0.7, scale: [1, 0.9, 0.8], iris: [0.25, 0.15, 0.08], pupil: 'bar', side: true });
     const lashM = new THREE.MeshStandardMaterial({ color: C(0.15, 0.1, 0.06), roughness: 0.8, transparent: true });
     for (const s of [1, -1]) A.head.add(new THREE.Mesh(merge([ell([0.12, 0.025, 0.03], [4.07 - HP[0], 2.24 - HP[1], s * 0.33], 6), ell([0.03, 0.02, 0.05], [4.85 - HP[0], 1.92 - HP[1], s * 0.1], 6)]), lashM));
+    mats.push(...faceKit(A, HP).muzzle({ tip: [4.88, 1.85], w: 0.23, h: 0.24, hole: [0.12, 0.08, 0.06], mouth: 2.6, split: true, holeR: 0.24 }).build());
     return mats.concat([lashM]);
   },
   bones() {

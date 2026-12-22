@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { tag, ellPrim, limbPrim, mergeTagged, canRig, fairParts, white, farMesh } from './skin.js';
+import { tag, ellPrim, limbPrim, mergeTagged, rigMode, fairParts, white, farMesh } from './skin.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { computeRig, makeSkeleton, rigify, skinned, skinGeometry, poseRig, newGait, rigWing } from './rig.js';
-import { TAU, clamp, smooth, rng } from './util.js';
+import { computeRig, makeSkeleton, rigify, skinned, skinGeometry, poseRig, poseHop, poseSprawl, hopArc, hopMove, newGait, rigWing } from './rig.js';
+import { addEyes, faceKit, blinkLids } from './face.js';
+import { TAU, clamp, lerp, smooth, rng } from './util.js';
+export { addEyes, faceKit };
 import dirtUrl from '../node_modules/@dgreenheck/ez-tree/src/app/public/dirt_color.jpg';
 import dirtNUrl from '../node_modules/@dgreenheck/ez-tree/src/app/public/dirt_normal.jpg';
 
@@ -58,7 +60,7 @@ export function hairTexture(base, draw, seed = 11, repeat = [2, 2], hair = 5200)
   }, repeat);
 }
 export function furMat(map, sheen = [1, 0.85, 0.62], rough = 0.95) {
-  return new THREE.MeshPhysicalMaterial({ map, bumpMap: map, bumpScale: 0.6, roughness: rough, metalness: 0, sheen: 0.4, sheenRoughness: 0.55, sheenColor: new THREE.Color(sheen[0], sheen[1], sheen[2]) });
+  return new THREE.MeshPhysicalMaterial({ map, bumpMap: map, bumpScale: 0.6, color: 0xdedede, roughness: rough, metalness: 0, sheen: 0.18, sheenRoughness: 0.55, sheenColor: new THREE.Color(sheen[0], sheen[1], sheen[2]) });
 }
 function muscleTexture() {
   return canvasTex(256, (x, N) => {
@@ -73,36 +75,10 @@ export function dotTex() {
   x.fillStyle = g; x.beginPath(); x.arc(32, 32, 30, 0, TAU); x.fill(); return new THREE.CanvasTexture(c);
 }
 
-/* mata generik: bola mata + pupil (bentuk pupil menentukan "karakter" spesies).
-   o: {p:[x,y,z] pusat mata kanan (z>0), r, iris:[r,g,b], pupil:'slit'|'bar'|'round', side (true = menghadap samping)} */
-export function addEyes(head, HP, o) {
-  const eyeM = new THREE.MeshPhysicalMaterial({ color: C(...o.iris), roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true });
-  const pupM = new THREE.MeshStandardMaterial({ color: 0x040404, roughness: 0.2, transparent: true });
-  for (const s of [1, -1]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), eyeM);
-    const sc = o.scale || [0.75, 1, 1]; e.scale.set(o.r * sc[0], o.r * sc[1], o.r * sc[2]);
-    e.position.set(o.p[0] - HP[0], o.p[1] - HP[1], s * o.p[2] - HP[2]); e.userData.tiny = true; head.add(e);
-    /* arah pandang: depan (+x, pemangsa) atau samping (+/-z, hewan mangsa) */
-    const out = o.side ? new THREE.Vector3(0.35, 0.05, s).normalize() : new THREE.Vector3(1, 0, s * 0.35).normalize();
-    let pg;
-    if (o.pupil === 'slit') pg = new THREE.SphereGeometry(1, 10, 8).scale(o.r * 0.16, o.r * 0.78, o.r * 0.1);      /* celah tegak (kucing) */
-    else if (o.pupil === 'bar') pg = new THREE.BoxGeometry(o.r * 1.0, o.r * 0.3, o.r * 0.1);                       /* persegi panjang mendatar (kambing) */
-    else if (o.pupil === 'oval') pg = new THREE.SphereGeometry(1, 12, 10).scale(o.r * 0.6, o.r * 0.32, o.r * 0.1); /* lonjong mendatar (sapi) */
-    else pg = new THREE.SphereGeometry(1, 12, 10).scale(o.r * 0.45, o.r * 0.45, o.r * 0.1);
-    if (o.noPupil) continue;
-    const pu = new THREE.Mesh(pg, pupM);
-    pu.position.copy(e.position).addScaledVector(out, o.r * (o.side ? 0.93 : 0.76));
-    pu.userData.tiny = true;
-    pu.lookAt(pu.position.clone().add(out));
-    head.add(pu);
-  }
-  return [eyeM, pupM];
-}
-
 /* rakit bagian (kulit/otot) menjadi grup berengsel; mats boleh satu material atau {body, head, tail, legs} */
 function assemble(spec, parts, mats, layer, done) {
   /* sambungan tubuh dihaluskan; hasilnya dipakai ulang oleh hewan lain dari spesies yang sama */
-  if (!done) fairParts(spec, parts);
+  if (!done) fairParts(spec, parts, layer === 'kulit');
   for (const m of mats.isMaterial ? [mats] : Object.values(mats)) m.vertexColors = true;
   const M = (k) => (mats.isMaterial ? mats : (mats[k] || mats.body));
   const root = new THREE.Group(), meshes = [];
@@ -112,7 +88,7 @@ function assemble(spec, parts, mats, layer, done) {
   if (parts.extra) for (const [geo, km] of parts.extra) { const m = new THREE.Mesh(geo, M(km)); m.castShadow = true; m.userData.layer = layer; root.add(m); meshes.push(m); }
   const legs = parts.legs.map((g, i) => mk(g, spec.pivots.legs[i], 'legs'));
   const wings = (parts.wings || []).map((w) => { const g = mk(w.geo, w.piv, 'wings'); g.userData.side = w.side; g.children[0].castShadow = true; return g; });
-  return { root, meshes, head, tail, legs, wings };
+  const A = { root, meshes, head, tail, legs, wings, sdf: layer === 'kulit' ? parts.sdf : null }; head.userData.A = A; return A;
 }
 
 const LPZLen = (s) => s.pivots.legs.length;
@@ -135,7 +111,7 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
   if (!A.wings.length && Q.far === undefined) Q.far = farMesh(A.root, spec.worldScale > 0.12 ? 900 : 450);
   const far = Q.far ? new THREE.Mesh(Q.far.geometry, Q.far.material) : null;
   /* hewan berkaki empat: engsel sederhana diganti rangka gerak; burung: sayap dua ruas */
-  const W0 = spec.walk, rigged = canRig(spec); let K = null, R = null;
+  const W0 = spec.walk, rigged = rigMode(spec), tongue = A.head.userData.tongue; let K = null, R = null;
   if (rigged) { R = Q.rig || (Q.rig = computeRig(spec, Q.parts)); K = makeSkeleton(R, A.root); rigify(A, R, K, true, Q.geos || (Q.geos = [])); }
   const wrist = W0.perch && A.wings.length ? A.wings.map(rigWing) : null;
   A.root.scale.setScalar(S);
@@ -148,17 +124,27 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
   const hit = new THREE.Mesh(new THREE.SphereGeometry(spec.hitR, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
   scene.add(hit);
   const id0 = spec.id, W = spec.walk, r = rng(seed), an = { group: wrap, hit, x: home.x, z: home.z, y: heightAt(home.x, home.z), yaw: r() * TAU, parts: A, home, cmd: null, flying: !!W.fly };
-  let vNow = 0, cr = 0, pitch = 0, altC = null, yOff = 0; const quad = !W.fly && !W.hop && !W.sideways && LPZLen(spec) >= 4;
+  let hc = 0, flick = 0, flickT = 2, stroke = 0, vNow = 0, cr = 0, pitch = 0, altC = null, yOff = 0; const quad = !W.fly && !W.hop && !W.sideways && LPZLen(spec) >= 4;
   const LPZ = spec.pivots.legs.map((p) => Math.sign(p[2]));
   let st = 'idle', timer = 2 + r() * 3, tx = home.x, tz = home.z, phase = 0, amp = 0, graze = 0, grazeT = 0, flA = W.perch ? 0 : 1;
   /* W.perch: burung hinggap di tanah saat diam dan terbang saat berpindah. W.sideways: berjalan menyamping (kepiting). */
   const headTo = (want) => { if (W.sideways) { const a1 = want + Math.PI / 2, a2 = want - Math.PI / 2, d1 = Math.atan2(Math.sin(a1 - an.yaw), Math.cos(a1 - an.yaw)), d2 = Math.atan2(Math.sin(a2 - an.yaw), Math.cos(a2 - an.yaw)); return Math.abs(d1) < Math.abs(d2) ? d1 : d2; } const d = want - an.yaw; return Math.atan2(Math.sin(d), Math.cos(d)); };
-  const G0 = newGait(), eyes = tiny.map((o) => ({ o, y: o.scale.y })); let yawPrev = an.yaw, blinkT = 1 + r() * 4, lookT = 0, lookY = 0, lookZ = 0, flP = r() * 9, altPrev = 0, bank = 0, climb = 0, hx = 0, hz2 = 0, sx = 0, sz = 0;
+  /* penyu berenang: "terbang" di dalam air dengan sirip depan, berkeliling di sekitar titik asalnya */
+  let sa = seed; const swim = (dt, T, P) => {
+    const w = home.swim, sp = 0.55, g0 = heightAt(home.x, home.z); sa += dt * sp / w.R; const x = home.x + Math.cos(sa) * w.R, z = home.z + Math.sin(sa) * w.R * 0.7, bed = heightAt(x, z), y = clamp(lerp(bed + 0.5, WATER - 0.35, 0.5 + 0.4 * Math.sin(T * 0.21 + seed)), bed + 0.35, WATER - 0.25);
+    const dx = x - an.x, dz = z - an.z; if (Math.hypot(dx, dz) > 1e-4) an.yaw = Math.atan2(-dz, dx); const dy = y - an.y; an.x = x; an.z = z; an.y += dy * Math.min(1, dt * 1.2); flP += dt * 2.3; const s1 = Math.sin(flP), c1 = Math.cos(flP);
+    A.legs.forEach((g, i) => { const s = LPZ[i]; g.rotation.order = 'YXZ'; if (i < 2) { g.rotation.x = -s * (0.15 + 0.62 * s1); g.rotation.y = s * (0.15 - 0.22 * c1); g.rotation.z = 0.3 * c1; } else { g.rotation.x = -s * 0.12 * Math.sin(flP * 0.5); g.rotation.y = -s * 0.15; } });
+    A.root.position.y = -s1 * 0.05 * S; A.root.rotation.z = -c1 * 0.05; A.head.rotation.y = 0.2 * Math.sin(T * 0.4); wrap.position.set(an.x, an.y + G * S, an.z); wrap.rotation.set(-0.14, an.yaw, clamp(dy * 0.35, -0.35, 0.35)); hit.position.set(an.x, an.y + 0.1, an.z); an.alt = 0;
+  };
+  const G0 = newGait(), eyes = tiny.map((o) => ({ o })); let yawPrev = an.yaw, blinkT = 1 + r() * 4, lookT = 0, lookY = 0, lookZ = 0, flP = r() * 9, altPrev = 0, bank = 0, climb = 0, hx = 0, hz2 = 0, sx = 0, sz = 0;
   an.update = (dt, T, P) => {
     if (dt <= 0) return;
     const dxp = P.x - an.x, dzp = P.z - an.z, dp = Math.hypot(dxp, dzp);
     if (far) { const f = dp > (rigged && G0.amp > 0.05 || an.cmd ? Math.max(lodD, S > 0.12 ? 60 : 30) : lodD) * (far.visible ? 0.92 : 1);   /* yang sedang bergerak tetap beranimasi sampai 60 m */ if (f !== far.visible) { far.visible = f; A.root.visible = !f; } }
     if (tiny.length) { const v = dp < 9 + S * 30; if (v !== tiny[0].visible) for (const o of tiny) o.visible = v; }
+    if (home.swim) return swim(dt, T, P);
+    /* pelompat maju hanya saat melayang; penyu maju hanya saat sirip mengayuh */
+    const hopK = rigged === 'hop' ? hopMove(hc) : W.stroke ? (stroke < 0.45 ? 2.2 : 0) : 1;
     let speed = 0; const cmd = an.cmd;
     if (cmd) {
       /* perintah dari behavior.js: menuju titik, dengan menghindari batang/batu di depan */
@@ -168,7 +154,7 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
         let a = Math.atan2(-dz, dx); const sp = Math.min(vNow, d / Math.max(dt, 1e-3)); speed = sp;
         if (!W.fly && env.blocked) { const L = 0.5 + sp * 0.12, free = (q) => { const x = an.x + Math.cos(q) * L, z = an.z - Math.sin(q) * L; return !env.blocked(x, z, 0.25) && heightAt(x, z) > WATER + 0.3; }; if (!free(a)) { let ok = false; for (const o of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) if (free(a + o)) { a += o; ok = true; break; } if (!ok) { speed = 0; cmd.done = true; } } }
         an.yaw += headTo(a) * Math.min(1, dt * (sp > 3 ? 7 : 4));
-        an.x += Math.cos(a) * speed * dt; an.z -= Math.sin(a) * speed * dt;
+        an.x += Math.cos(a) * speed * hopK * dt; an.z -= Math.sin(a) * speed * hopK * dt;
         if (bounds) { const bx = an.x - bounds.x, bz = an.z - bounds.z, bd = Math.hypot(bx, bz), m = bounds.r - 0.6; if (bd > m) { an.x = bounds.x + bx / bd * m; an.z = bounds.z + bz / bd * m; cmd.done = true; } }
       } else cmd.done = cmd.speed > 0;
       if (cmd.face) { const q = Math.atan2(-(cmd.face.z - an.z), cmd.face.x - an.x) - an.yaw; an.yaw += Math.atan2(Math.sin(q), Math.cos(q)) * Math.min(1, dt * 4); }
@@ -185,7 +171,7 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
       if (d < 0.25 || (dp < W.keep * 0.7 && !W.fly)) { st = 'idle'; timer = 3 + r() * 7; grazeT = W.graze ? 2 + r() * 6 : 0; }
       else {
         const want = Math.atan2(-dz, dx); an.yaw += headTo(want) * Math.min(1, dt * 3);
-        speed = W.perch && flA < 0.6 ? W.speed * 0.15 : W.speed; an.x += (dx / d) * speed * dt; an.z += (dz / d) * speed * dt;
+        speed = W.perch && flA < 0.6 ? W.speed * 0.15 : W.speed; an.x += (dx / d) * speed * hopK * dt; an.z += (dz / d) * speed * hopK * dt;
       }
     }
     /* merumput: kepala turun saat diam */
@@ -193,11 +179,17 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
     amp += ((speed > 0 ? 1 : 0) - amp) * Math.min(1, dt * 6); phase += speed * dt * W.step;
     let turn = Math.atan2(Math.sin(an.yaw - yawPrev), Math.cos(an.yaw - yawPrev)) / dt; yawPrev = an.yaw; turn = clamp(turn, -4, 4);
     /* berkedip */
-    if (eyes.length && eyes[0].o.visible) { blinkT -= dt; const b = blinkT < 0.13 ? 0.12 + 0.88 * Math.abs(blinkT / 0.065 - 1) : 1; for (const e of eyes) e.o.scale.y = e.y * Math.min(1, b); if (blinkT <= 0) blinkT = 1.5 + r() * 5; }
+    if (eyes.length && eyes[0].o.visible) { blinkT -= dt; blinkLids(tiny, blinkT < 0.16 ? 1 - Math.abs(blinkT / 0.08 - 1) : 0); if (blinkT <= 0) blinkT = 1.5 + r() * 5; }
     const gal = quad ? clamp((speed - W.speed * 2.6) / (W.speed * 2), 0, 1) : 0, sw = Math.sin(phase) * W.swing * amp * (1 + gal * 0.7);
     /* kaki berselang-seling (2, 4, atau 6 kaki); katak: kaki belakang menendang saat melompat */
-    if (rigged) { /* digerakkan poseRig di bawah */ }
-    else if (W.hop) { const hk = Math.max(0, Math.sin(phase)) * amp; A.legs.forEach((g, i) => { g.rotation.z = i >= 2 ? -1.1 * hk : 0.5 * hk; }); }
+    if (rigged) { /* digerakkan pose* di bawah */ if (rigged === 'hop' && (speed > 0 || hc > 0)) { hc += dt / (W.hopT || 0.8); if (hc >= 1) hc = speed > 0 && r() < 0.75 ? hc - 1 + 1e-3 : 0; } }
+    else if (W.stroke) {
+      /* penyu di darat: kedua sirip depan mengayuh bersamaan, badan terangkat dan terseret maju, lalu istirahat sejenak */
+      if (speed > 0 || stroke > 0) { stroke += dt / W.stroke; if (stroke >= 1) stroke = speed > 0 ? stroke - 1 : 0; }
+      const pw = smooth(0, 0.45, stroke), bk = smooth(0.55, 0.95, stroke), x = 0.5 - pw + bk, up = Math.sin(Math.PI * clamp((stroke - 0.5) / 0.5, 0, 1)), hv = Math.sin(Math.PI * clamp(stroke / 0.45, 0, 1));
+      A.legs.forEach((g, i) => { const s = LPZ[i], fr = i < 2; g.rotation.order = 'YXZ'; g.rotation.y = s * (fr ? x * 1.1 - 0.1 : -x * 0.5) * (stroke > 0 ? 1 : 0.4); g.rotation.x = -s * (up * (fr ? 0.4 : 0.15)) + s * hv * 0.12; });
+      A.root.position.y = hv * 0.09 * S; A.root.rotation.z = hv * 0.07; A.head.rotation.z = -hv * 0.12 + 0.1 * Math.sin(T * 0.6); A.head.position.x = spec.pivots.head[0] + hv * 0.12; A.head.rotation.y = 0.25 * Math.sin(T * 0.35 + seed);
+    } else if (W.hop) { const hk = Math.max(0, Math.sin(phase)) * amp; A.legs.forEach((g, i) => { g.rotation.z = i >= 2 ? -1.1 * hk : 0.5 * hk; }); }
     else if (W.legAxis === 'y') A.legs.forEach((g, i) => { g.rotation.y = sw * (((i % 2) ^ ((i >> 1) % 2)) ? -1 : 1) * Math.sign(LPZ[i] || 1); });
     else if (W.sideways) A.legs.forEach((g, i) => { g.rotation.x = sw * ((i + (i >> 1)) % 2 ? -1 : 1) * (W.legMask && !W.legMask[i] ? 0 : 1); });
     else if (gal > 0.3) A.legs.forEach((g, i) => { g.rotation.z = Math.sin(phase + (i >= 2 ? 2.4 : 0) + (i % 2) * 0.45) * W.swing * amp * 1.9; });   /* lari: pasangan kaki depan dan belakang mendorong bergantian */
@@ -210,15 +202,18 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
       A.wings.forEach((g, i) => { const d = g.userData.side; g.rotation.x = -d * (a * (s1 * (big ? 0.55 : 0.8) * pw + 0.16 + 0.12 * glide) + (1 - a) * (W.wingRest || 0.35)); g.rotation.y = -d * (W.fold * (1 - a) + a * (dive * 0.75 + up * 0.12 * pw)); wrist[i].rotation.x = -d * a * (Math.sin(flP - 1.1) * (big ? 0.5 : 0.65) * pw - 0.1 * glide); wrist[i].rotation.y = -d * a * (up * 0.55 * pw + dive * 0.6); });
       A.legs.forEach((g) => { g.rotation.z = -1.25 * a * (cmd && cmd.dive && climb > -1.5 ? 0.2 : 1); });   /* kaki dilipat ke belakang saat terbang */
       an.flapLift = -s1 * 0.05 * pw * a * (big ? 2 : 1);
-    } else if (A.wings.length) { const fl = W.fly ? (Math.sin(T * (W.flapF || 13) + seed) * 0.75 + 0.35) * flA + (W.wingRest || 0.35) * (1 - flA) : 0.35; A.wings.forEach((g) => { g.rotation.x = -g.userData.side * fl; if (W.fold) g.rotation.y = -g.userData.side * W.fold * (1 - flA); }); }
-    if (!rigged) A.tail.rotation.y = Math.sin(T * (W.tailF || 1.4)) * (W.tailA || 0.28) + (W.legAxis ? -Math.sin(phase - 0.9) * 0.3 * amp : 0);
-    if (!rigged) A.head.rotation.z = Math.sin(T * 0.8) * 0.04 - amp * 0.04 - graze * (W.graze || 0) - cr * 0.22 + (graze > 0.5 ? Math.sin(T * 7) * 0.03 : 0);
+    } else if (A.wings.length) { /* kupu-kupu: sayap hampir menutup di atas, sesekali meluncur; sayap belakang sedikit tertinggal */
+      const gl = W.fly && !W.perch ? smooth(0.55, 0.9, Math.sin(T * 0.9 + seed * 1.3)) : 0; flP += dt * (W.flapF || 11) * (1 - gl * 0.75); if (W.fly && !W.perch) { an.flapLift = -Math.sin(flP) * 0.035; A.wings.forEach((g, i) => { const a = 0.45 + 0.85 * Math.sin(flP - (i % 2) * 0.35) * (1 - gl * 0.7); g.rotation.x = -g.userData.side * a; g.rotation.y = g.userData.side * (i % 2 ? 0.08 : -0.12) * Math.cos(flP); }); }
+      else { const fl = W.fly ? (Math.sin(T * (W.flapF || 13) + seed) * 0.75 + 0.35) * flA + (W.wingRest || 0.35) * (1 - flA) : 0.35; A.wings.forEach((g) => { g.rotation.x = -g.userData.side * fl; if (W.fold) g.rotation.y = -g.userData.side * W.fold * (1 - flA); }); } }
+    if (W.sideways) { /* kepiting: capit melambai saat diam, badan naik turun kecil */ A.legs.forEach((g, i) => { if (i < 2) { const w = (1 - amp) * Math.max(0, Math.sin(T * 1.1 + i * 2.4 + seed)); g.rotation.z = w * 0.55 + 0.05 * Math.sin(T * 2 + i); g.rotation.y = LPZ[i] * w * -0.25; } else if (i < 8) g.rotation.z = 0.12 * Math.cos(phase + i * 1.7) * amp; }); A.root.position.y = (Math.abs(Math.sin(phase)) * 0.08 * amp + 0.02 * Math.sin(T * 1.5)) * S; }
+    if (!rigged && !W.stroke) A.tail.rotation.y = Math.sin(T * (W.tailF || 1.4)) * (W.tailA || 0.28) + (W.legAxis ? -Math.sin(phase - 0.9) * 0.3 * amp : 0);
+    if (!rigged && !W.stroke) A.head.rotation.z = Math.sin(T * 0.8) * 0.04 - amp * 0.04 - graze * (W.graze || 0) - cr * 0.22 + (graze > 0.5 ? Math.sin(T * 7) * 0.03 : 0);
     /* unggas & burung: kepala bergerak patah-patah; ayam/bebek mengangguk maju tiap langkah supaya pandangan stabil */
     if (!rigged && spec.pivots.legs.length === 2) { const HP = spec.pivots.head; lookT -= dt; if (lookT <= 0) { lookT = 0.35 + r() * 1.6; lookY = (r() - 0.5) * 1.7; lookZ = (r() - 0.5) * 0.35; } const kk = Math.min(1, dt * 16), al = amp * (W.fly ? 0 : 1), f = ((phase / Math.PI) % 1 + 1) % 1, bobx = f < 0.62 ? 0.5 - f / 0.62 : -0.5 + (f - 0.62) / 0.38; sx += ((graze > 0.3 || flA > 0.4 && W.fly ? 0 : lookY * (1 - al * 0.8)) - sx) * kk; sz += (lookZ - sz) * kk; A.head.rotation.y = sx; A.head.rotation.x = sz * (1 - al); A.head.position.x = HP[0] + bobx * 0.34 * al; A.root.rotation.x = Math.sin(phase) * (id0 === 'bebek' ? 0.16 : 0.05) * al; }
-    if (W.legAxis === 'y') { A.head.rotation.y = Math.sin(phase + 0.6) * 0.22 * amp + Math.sin(T * 0.5) * 0.12 * (1 - amp); A.root.rotation.y = Math.sin(phase) * 0.09 * amp; }
+    if (W.legAxis === 'y' && !rigged && !W.stroke) { A.head.rotation.y = Math.sin(phase + 0.6) * 0.22 * amp + Math.sin(T * 0.5) * 0.12 * (1 - amp); A.root.rotation.y = Math.sin(phase) * 0.09 * amp; }
     an.y += (heightAt(an.x, an.z) - an.y) * Math.min(1, dt * (12 + speed * 10));
     let lift = Math.abs(Math.sin(phase)) * 0.012 * amp;
-    if (W.hop) lift = Math.max(0, Math.sin(phase)) * W.hop * amp;
+    if (W.hop) lift = hopArc(hc) * W.hop;
     if (W.fly) lift = (W.fly + Math.sin(T * 0.9 + seed) * 0.35 + Math.sin(T * 3.1) * 0.06) * flA;
     /* ketinggian terbang yang diperintahkan (melayang, menukik) */
     if (cmd && (cmd.alt != null || cmd.altAbs != null)) { const want = cmd.altAbs != null ? cmd.altAbs - an.y : cmd.alt; if (altC === null) altC = an.alt || 0; altC += (want - altC) * Math.min(1, dt * (cmd.dive ? 5 : 1.6)); lift = altC; }
@@ -227,7 +222,7 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
     cr += ((cmd && cmd.crouch || 0) - cr) * Math.min(1, dt * 4); yOff = rigged ? 0 : cr * G * S * 0.2;
     /* badan mengikuti kemiringan tanah + anggukan saat lari */
     if (quad && S > 0.12 && dp < 60) { const L = 0.9 * S * 3, e = 0.7, c0 = Math.cos(an.yaw) * e * L, s0 = Math.sin(an.yaw) * e * L, sl = Math.atan2(heightAt(an.x + c0, an.z - s0) - heightAt(an.x - c0, an.z + s0), 2 * e * L); pitch += (clamp(sl, -0.85, 0.85) - pitch) * Math.min(1, dt * 6); wrap.rotation.z = pitch; }
-    if (rigged) lift = cmd && cmd.leap ? cmd.leap : 0;
+    if (rigged && rigged !== 'hop') lift = cmd && cmd.leap ? cmd.leap : 0;
     an.alt = lift;
     wrap.position.set(an.x, an.y + G * S + lift + (an.flapLift || 0) - yOff, an.z); wrap.rotation.y = an.yaw;
     if (W.fly) { /* menukik/menanjak dan miring saat berbelok */
@@ -239,7 +234,12 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
       lookT -= dt; if (lookT <= 0) { lookT = 1.5 + r() * 4; lookY = r() < 0.4 ? 0 : (r() - 0.5) * 1.3; }
       let ly = lookY * (1 - amp * 0.7), lp = 0; if (dp < 9 && graze < 0.3 && speed < 1.5) { const q = Math.atan2(-dzp, dxp) - an.yaw, e = Math.atan2(Math.sin(q), Math.cos(q)); if (Math.abs(e) < 2.1) { ly = clamp(e, -1.15, 1.15); lp = clamp(Math.atan2(1.55 - spec.hitY * 1.5, Math.max(1, dp)) * 0.7, -0.2, 0.55); } }
       const c0 = Math.cos(an.yaw), s0 = Math.sin(an.yaw), near = dp < 14, tp = Math.tan(pitch);
-      poseRig(R, K, G0, { speed, S, dt, T: T + seed, turn, graze: graze, crouch: cr, look: ly, lookP: lp, foot: near ? (i, x, z) => clamp((heightAt(an.x + c0 * x * S + s0 * z * S, an.z - s0 * x * S + c0 * z * S) - an.y) / S - x * tp, -0.35, 0.35) : null });
+      if (rigged === 'hop') { if (dp > 2.5) { ly = hc > 0 ? 0 : lookY * 0.4; lp = 0; } poseHop(R, K, G0, { c: hc, dt, T: T + seed, look: clamp(ly, -0.45, 0.45), lookP: lp * 0.6 }); }
+      else if (rigged === 'sprawl') {
+        poseSprawl(R, K, G0, { speed, S, dt, T: T + seed, turn, look: clamp(ly, -0.7, 0.7), lookP: lp * 0.5 });
+        /* lidah menjulur sebentar untuk mencium udara */
+        if (tongue) { flickT -= dt; if (flickT <= 0) { flickT = 1.5 + r() * 4; flick = 1; } flick = Math.max(0, flick - dt * 1.4); tongue.position.x = -0.95 * (1 - Math.sin(Math.PI * flick)); tongue.rotation.z = Math.sin(flick * 22) * 0.02; }
+      } else poseRig(R, K, G0, { speed, S, dt, T: T + seed, turn, graze: graze, crouch: cr, look: ly, lookP: lp, foot: near ? (i, x, z) => clamp((heightAt(an.x + c0 * x * S + s0 * z * S, an.z - s0 * x * S + c0 * z * S) - an.y) / S - x * tp, -0.35, 0.35) : null });
     }
     hit.position.set(an.x, an.y + spec.hitY + (W.fly ? lift : 0), an.z);
   };
@@ -273,7 +273,8 @@ export function buildAnimalDissect(renderer, spec) {
   const PD = spec.bodyParts(1), skinA = assemble(spec, PD, spec.skinMats(), 'kulit'); const extraMats = spec.face ? spec.face(skinA, spec.pivots.head) : [];
   skinA.root.traverse((o) => { if (o.isMesh && o.material.vertexColors) white(o.geometry); });
   skinA.wings.forEach((g) => { g.rotation.x = -g.userData.side * (spec.wingRest ?? 0.3); });
-  const rigged = canRig(spec), R = rigged ? computeRig(spec, { ...PD }) : null, KR = rigged ? makeSkeleton(R, rig) : null, GT = newGait();
+  const lidL = []; let bl = 2, hcD = 0; skinA.root.traverse((o) => { if (o.userData.lid !== undefined) lidL.push(o); });
+  const rigged = rigMode(spec), R = rigged ? computeRig(spec, { ...PD }) : null, KR = rigged ? makeSkeleton(R, rig) : null, GT = newGait();
   if (rigged) rigify(skinA, R, KR, false);
   rig.add(skinA.root); skinA.meshes.forEach((m) => reg('kulit', m));
   const mm = spec.muscleMat ? spec.muscleMat() : new THREE.MeshPhysicalMaterial({ map: muscleTexture(), roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.4 });
@@ -285,7 +286,8 @@ export function buildAnimalDissect(renderer, spec) {
 
   const orgG = new THREE.Group(); rig.add(orgG);   /* organ ikut gerak badan */
   const organMat = (c, rough = 0.42, cc = 0.35, map) => new THREE.MeshPhysicalMaterial({ color: C(c[0], c[1], c[2]), map: map || null, roughness: rough, clearcoat: cc, clearcoatRoughness: 0.3, transparent: true });
-  const addO = (id, geo, m, pos) => { const o = new THREE.Mesh(geo, m); if (pos) o.position.set(pos[0], pos[1], pos[2]); o.castShadow = o.receiveShadow = true; if (rigged && id === 'otak') { o.position.sub(R.HJ); KR.bones[R.head].add(o); } else orgG.add(o); reg(id, o); return o; };
+  const addO = (id, geo, m, pos) => { if (rigged && id === 'tangan') { const q = skinned(skinGeometry(R, geo, new THREE.Matrix4(), 'feet'), m, KR); q.castShadow = true; rig.add(q); reg(id, q); return q; }
+    const o = new THREE.Mesh(geo, m); if (pos) o.position.set(pos[0], pos[1], pos[2]); o.castShadow = o.receiveShadow = true; if (rigged && id === 'otak') { o.position.sub(R.HJ); KR.bones[R.head].add(o); } else orgG.add(o); reg(id, o); return o; };
   const O = spec.organs(addO, organMat);
   const keep = new Set(spec.keepDepth || []);
   if (spec.decor) spec.decor((id, geo, m, pos) => { const o = new THREE.Mesh(geo, m); if (pos) o.position.set(pos[0], pos[1], pos[2]); o.castShadow = o.receiveShadow = true; scene.add(o); reg(id, o); return o; }, organMat);   /* {heart, lungs[], pulse?: [{mesh, rate(act), amp}]} */
@@ -303,6 +305,7 @@ export function buildAnimalDissect(renderer, spec) {
   if (spec.food.cud) mkFlow(spec.food.cud, new THREE.Color(0.6, 2.2, 0.5), 26, 1.6, false);
   for (const f of spec.flows || []) mkFlow(f.pts, f.color, f.n, f.speed, false, f);
 
+  const foldMat = new THREE.MeshStandardMaterial({ color: 0x33291f, roughness: 1 });
   const state = { yaw: spec.camYaw || 0, yaw0: spec.camYaw || 0, pitch: 0.3, dist: 16, user: false, sun: 0.2, depth: 0, depthT: 0 };
   for (const id in ent) for (const m of ent[id].mats) { m.userData.base = m.color.clone(); m.transparent = true; }
   ent.kulit.mats.push(...extraMats);
@@ -327,16 +330,21 @@ export function buildAnimalDissect(renderer, spec) {
         const op = fade[id];
         for (const m of ent[id].mats) { m.opacity = op; m.depthWrite = op > 0.98; }
         for (const me of ent[id].meshes) { me.visible = op > 0.02 && (id !== 'rangka' || d > 0.38); me.castShadow = op > 0.5; }
+        /* selama kulit utuh, otot digelapkan supaya lipatan sendi terlihat seperti bayangan, bukan merah */
+        if (id === 'otot') for (const me of ent[id].meshes) { me.userData.mat0 ||= me.material; me.material = d < 0.05 ? foldMat : me.userData.mat0; }
       }
       skinA.head.visible = fade.kulit > 0.02;
+      bl -= dtm; blinkLids(lidL, bl < 0.16 ? 1 - Math.abs(bl / 0.08 - 1) : 0); if (bl <= 0) bl = 2 + Math.random() * 4;
       const organView0 = d > 0.55, v = spec.vitals(state.sun);
       hb += dtm * v.bpm / 60 * TAU; br += dtm * v.rr / 60 * TAU;
       if (rigged && dtm > 0) {
         /* slider Aktivitas: diam -> jalan -> trot -> lari di tempat; alas bergeser seperti treadmill */
         const a = state.sun, S = spec.worldScale, u = Math.sqrt(9.8 * R.leg * S), sp = a < 0.28 ? 0 : u * (0.3 + Math.pow((a - 0.28) / 0.72, 1.4) * 2.1);
-        poseRig(R, KR, GT, { speed: sp, S, dt: dtm, T, turn: 0, graze: 0, crouch: 0, look: sp > 0 ? 0 : 0.35 * Math.sin(T * 0.5), lookP: 0, flex: organView0 ? 0.35 : 1 });
+        if (rigged === 'hop') { const go = a >= 0.28; if (go || hcD > 0) { hcD += dtm / lerp(1.3, 0.7, a); if (hcD >= 1) hcD = go ? hcD - 1 + 1e-3 : 0; } poseHop(R, KR, GT, { c: hcD, dt: dtm, T, look: 0, lookP: 0, lift: hopArc(hcD) * lerp(0.5, 1.3, a) }); }
+        else if (rigged === 'sprawl') poseSprawl(R, KR, GT, { speed: sp * 0.5, S, dt: dtm, T, turn: 0, look: 0, lookP: 0 });
+        else poseRig(R, KR, GT, { speed: sp, S, dt: dtm, T, turn: 0, graze: 0, crouch: 0, look: sp > 0 ? 0 : 0.35 * Math.sin(T * 0.5), lookP: 0, flex: organView0 ? 0.35 : 1 });
         const m = KR.bones[R.mid], p0 = KR.rest[R.mid]; orgG.rotation.z = m.rotation.z; orgG.position.set(p0.x - p0.x * Math.cos(m.rotation.z) + p0.y * Math.sin(m.rotation.z), m.position.y - p0.x * Math.sin(m.rotation.z) - p0.y * Math.cos(m.rotation.z), 0);
-        const sh = sp * dtm / S / ((spec.pedR || 5.6) * 2) * 2.4; dt.offset.y -= sh; dn.offset.y -= sh;
+        const sh = (rigged === 'hop' ? hopMove(hcD) * a * 3 * S : rigged === 'sprawl' ? sp * 0.5 : sp) * dtm / S / ((spec.pedR || 5.6) * 2) * 2.4; dt.offset.y -= sh; dn.offset.y -= sh;
       }
       const pulse = Math.pow(Math.max(0, Math.sin(hb)), 6), pulse2 = Math.pow(Math.max(0, Math.sin(hb * 2 - 1.1)), 8) * 0.5;
       if (O.heart) O.heart.scale.setScalar(1 + 0.13 * pulse + 0.05 * pulse2);

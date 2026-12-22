@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { merge, C, setSH, ell, limb, tube, rel, hairTexture, addEyes, quadSkeleton, brainGeo } from '../animal.js';
+import { merge, C, setSH, ell, limb, tube, rel, hairTexture, addEyes, faceKit, quadSkeleton, brainGeo } from '../animal.js';
 import { lerp } from '../util.js';
 
 /* Spec KOMODO (Varanus komodoensis): badan panjang rendah, kaki merangkak ke samping, ekor panjang berotot, kepala pipih, lidah bercabang.
@@ -24,29 +24,33 @@ const leg = (s, front) => { const k = front ? 1 : 1.15, el = [front ? 0.2 : -0.1
 export default {
   id: 'komodo', dist: [10, 20], groundY: -0.95, worldScale: 0.3, hitR: 0.9, hitY: 0.2, muscleShrink: 0.86,
   pivots: { head: HEAD_P, tail: TAIL_P, legs: LEGS },
-  walk: { speed: 0.6, step: 3.2, swing: 0.5, radius: 16, keep: 2, tailA: 0.25, tailF: 1.6 },
+  walk: { sprawl: true, speed: 0.6, step: 3.2, swing: 0.5, radius: 16, keep: 2, tailA: 0.25, tailF: 1.6 },
   camTarget: [-0.6, -0.2, 0], camYaw: 0.5, bg: ['#4a3e2a', '#120e08'], pedR: 5.2, dotSize: 0.12,
   vitals: (a) => ({ bpm: Math.round(lerp(25, 60, a)), rr: Math.round(lerp(4, 15, a)) }),
   capText: (s) => 'Perkiraan untuk komodo: jantung ' + Math.round(lerp(25, 60, s)) + ' detak per menit. Komodo berdarah dingin (ektoterm): ia berjemur di pagi hari untuk menghangatkan tubuh sebelum aktif. ' + (s > 0.6 ? 'Saat berlari, komodo bisa mencapai sekitar 20 km per jam dalam jarak pendek.' : 'Saat diam, kebutuhan energinya sangat kecil, jadi komodo bisa tidak makan berminggu-minggu setelah makan besar.'),
   bodyParts(sh) {
     setSH(sh);
     const body = merge([ell([2.4, 0.55, 0.75], [0, 0, 0], 28), ell([1.1, 0.48, 0.62], [1.6, 0.05, 0], 20), ell([1.0, 0.45, 0.65], [-1.6, -0.05, 0], 20), limb([1.9, 0.08, 0], [2.4, 0.15, 0], 0.48, 0.4)]);
-    const head = rel(merge([ell([0.55, 0.3, 0.38], [2.75, 0.2, 0], 20), ell([0.55, 0.22, 0.3], [3.25, 0.12, 0], 18), ell([0.3, 0.17, 0.24], [3.65, 0.08, 0], 14)]), HEAD_P);
+    const head = rel(merge([ell([0.55, 0.3, 0.4], [2.75, 0.18, 0], 24), ell([0.3, 0.1, 0.12], [3.05, 0.36, 0.24], 12), ell([0.3, 0.1, 0.12], [3.05, 0.36, -0.24], 12), ell([0.55, 0.22, 0.3], [3.25, 0.12, 0], 22), ell([0.3, 0.16, 0.42], [2.55, 0.02, 0], 16), ell([0.3, 0.17, 0.24], [3.65, 0.08, 0], 14)]), HEAD_P);
     const tail = rel(merge([tube(TAIL, 0.4, 40, 12), ell([0.42, 0.38, 0.42], TAIL[0], 12)]), TAIL_P);
     /* ekor mengecil ke ujung: skala radial menurut jarak */
-    { const p = tail.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + TAIL_P[0], t = Math.min(1, Math.max(0, (-x - 2.2) / 4.2)), k = 1 - 0.82 * t; const cy = lerp(0, -0.85, t), y = p.getY(i) + TAIL_P[1]; p.setY(i, cy + (y - cy) * k - TAIL_P[1]); p.setZ(i, p.getZ(i) * k); } tail.computeVertexNormals(); }
+    { const p = tail.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + TAIL_P[0], t = Math.min(1, Math.max(0, (-x - 2.2) / 4.2)), k = 1 - 0.82 * t; const cy = lerp(0, -0.85, t), y = p.getY(i) + TAIL_P[1]; p.setY(i, cy + (y - cy) * k - TAIL_P[1]); p.setZ(i, p.getZ(i) * k); } tail.computeVertexNormals();
+      /* kapsul pembentuknya ikut dikecilkan supaya penghalusan kulit tidak membuat undakan */
+      const K = (q) => { const t = Math.min(1, Math.max(0, (-(q.x + TAIL_P[0]) - 2.2) / 4.2)), k = 1 - 0.82 * t, cy = lerp(0, -0.85, t); q.y = cy + (q.y + TAIL_P[1] - cy) * k - TAIL_P[1]; q.z *= k; return k; };
+      tail.userData.prims = tail.userData.prims.filter((q) => q.t === 1).map((q) => { const a = q.a.clone(), b = q.b.clone(), k1 = K(a), k2 = K(b); return { ...q, a, b, r1: q.r1 * k1, r2: q.r2 * k2, r: q.r * k2 }; }); }
     const legs = LEGS.map((p, i) => leg(Math.sign(p[2]), i < 2));
     setSH(1);
     return { body, head, tail, legs };
   },
   skinMats() { return new THREE.MeshStandardMaterial({ map: scales(), bumpMap: scales(), bumpScale: 0.8, roughness: 0.85 }); },
   face(A, HP) {
-    const mats = addEyes(A.head, HP, { p: [3.1, 0.32, 0.3], r: 0.08, scale: [1, 1, 0.8], iris: [0.6, 0.45, 0.2], pupil: 'round', side: true });
+    const mats = addEyes(A.head, HP, { p: [3.08, 0.3, 0.3], r: 0.075, lid: [0.2, 0.18, 0.13], open: 0.75, scale: [1, 1, 0.8], iris: [0.6, 0.45, 0.2], pupil: 'round', side: true });
     const tongueM = new THREE.MeshStandardMaterial({ color: C(0.95, 0.75, 0.2), roughness: 0.4, transparent: true });
     const o = (x, y, z) => [x - HP[0], y - HP[1], z - HP[2]];
     /* lidah kuning bercabang, sesekali dijulurkan */
     const tg = new THREE.Mesh(merge([limb(o(3.7, 0.02, 0), o(4.3, 0.0, 0), 0.04, 0.03, 6), limb(o(4.3, 0, 0), o(4.6, 0.0, 0.08), 0.025, 0.008, 5), limb(o(4.3, 0, 0), o(4.6, 0.0, -0.08), 0.025, 0.008, 5)]), tongueM);
     A.head.add(tg); A.head.userData.tongue = tg;
+    mats.push(...faceKit(A, HP).both([3.86, 0.17, 0.13], 0.035, 0.028, [0.04, 0.03, 0.03], { soft: 0.4 }).both([2.62, 0.2, 0.42], 0.07, 0.1, [0.1, 0.09, 0.07], { soft: 0.4 }).line([[2.72, 0.02, 0.42], [3.2, -0.01, 0.32], [3.7, -0.02, 0.2], [3.96, 0.0, 0], [3.7, -0.02, -0.2], [3.2, -0.01, -0.32], [2.72, 0.02, -0.42]], 0.014).build());
     return mats.concat([tongueM]);
   },
   bones() {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { merge, C, setSH, ell, limb, tube, cone, rel, hairTexture, addEyes, quadSkeleton, brainGeo } from '../animal.js';
+import { merge, C, setSH, ell, limb, tube, cone, rel, hairTexture, addEyes, faceKit, quadSkeleton, brainGeo } from '../animal.js';
 import { lerp } from '../util.js';
 
 /* Spec PENYU HIJAU (Chelonia mydas) merayap di pasir. Model menghadap +x, tanah di y = -0.5.
@@ -20,17 +20,18 @@ const skinTex = () => tk || (tk = hairTexture('#6a6a5a', (x, N, r) => { for (let
 export default {
   id: 'penyu', dist: [6.5, 13], groundY: -0.5, worldScale: 0.42, hitR: 0.8, hitY: 0.2, muscleShrink: 0.86,
   pivots: { head: HEAD_P, tail: TAIL_P, legs: LEGS },
-  walk: { speed: 0.25, step: 1.6, swing: 0.45, radius: 4, keep: 2.5, legAxis: 'y', tailA: 0, tailF: 1 },
+  walk: { speed: 0.25, step: 1.6, swing: 0.45, radius: 4, keep: 2.5, legAxis: 'y', stroke: 2.6, tailA: 0, tailF: 1 },
   camTarget: [0, -0.1, 0], camYaw: 0.6, bg: ['#3a5a64', '#0e1a20'], pedR: 3.6, dotSize: 0.1,
   vitals: (a) => ({ bpm: Math.round(lerp(10, 40, a)), rr: Math.round(lerp(1, 8, a)) }),
   capText: (s) => s > 0.6 ? 'Penyu aktif berenang: napas lebih sering dan jantung berdetak lebih cepat. Penyu berdarah dingin, jadi angkanya ikut suhu air.' : 'Penyu beristirahat: detak jantung bisa sangat lambat. Saat tidur di dasar laut, penyu dapat menahan napas berjam-jam.',
   bodyParts(sh) {
     setSH(sh);
     const shellG = ell([1.55, 0.52, 1.2], [0, 0.05, 0], 30); { const p = shellG.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.05) p.setY(i, 0.05 + (p.getY(i) - 0.05) * 0.35); shellG.computeVertexNormals(); }
+    /* skut dilihat dari atas */ { const p = shellG.attributes.position, uv = shellG.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, 0.5 + p.getZ(i) / 2.6, 0.5 + p.getX(i) / 3.3); }
     const body = merge([shellG, ell([1.4, 0.2, 1.05], [0, -0.12, 0], 22)]);
     const head = rel(merge([limb([1.35, -0.02, 0], [1.75, 0.05, 0], 0.26, 0.24), ell([0.42, 0.3, 0.3], [1.98, 0.08, 0], 18), ell([0.12, 0.1, 0.16], [2.36, 0.02, 0], 10)]), HEAD_P);
     const tail = rel(cone(0.12, 0.35, [-1.7, -0.15, 0], [0, 0, Math.PI / 2], 6), TAIL_P);
-    const fl = (s) => merge([limb([0, 0, 0], [0.2, -0.05, s * 0.45], 0.18, 0.14), ell([0.95, 0.06, 0.32], [-0.05, -0.12, s * 1.15], 16, [0, s * 0.55, 0])]);
+    const fl = (s) => merge([limb([0, 0, 0], [0.2, -0.05, s * 0.45], 0.18, 0.14), ell([0.4, 0.07, 0.62], [0.12, -0.08, s * 0.78], 18, [0, s * 0.35, 0]), ell([0.27, 0.045, 0.72], [-0.2, -0.12, s * 1.45], 18, [0, s * -0.42, 0])]);
     const hl = (s) => merge([limb([0, 0, 0], [-0.15, -0.05, s * 0.3], 0.15, 0.12), ell([0.42, 0.05, 0.25], [-0.35, -0.12, s * 0.55], 12, [0, -s * 0.5, 0])]);
     const legs = LEGS.map((p, i) => i < 2 ? fl(Math.sign(p[2])) : hl(Math.sign(p[2])));
     setSH(1);
@@ -42,9 +43,10 @@ export default {
     return { body, head: skin, tail: skin, legs: skin };
   },
   face(A, HP) {
-    const mats = addEyes(A.head, HP, { p: [2.15, 0.2, 0.24], r: 0.1, scale: [1, 1, 0.8], iris: [0.2, 0.14, 0.08], pupil: 'round', side: true });
+    const mats = addEyes(A.head, HP, { p: [2.12, 0.18, 0.26], r: 0.075, lid: [0.3, 0.3, 0.24], open: 0.7, scale: [1, 1, 0.8], iris: [0.2, 0.14, 0.08], pupil: 'round', side: true });
     const beakM = new THREE.MeshStandardMaterial({ color: C(0.35, 0.33, 0.25), roughness: 0.4, transparent: true });
     A.head.add(new THREE.Mesh(ell([0.12, 0.08, 0.14], [2.4 - HP[0], -0.05 - HP[1], 0], 10), beakM));
+    mats.push(...faceKit(A, HP).both([2.42, 0.1, 0.05], 0.02, 0.02, [0.03, 0.03, 0.03], { soft: 0.3 }).line([[2.05, -0.04, 0.29], [2.3, -0.05, 0.18], [2.46, 0.0, 0], [2.3, -0.05, -0.18], [2.05, -0.04, -0.29]], 0.013).build());
     return mats.concat([beakM]);
   },
   bones() {

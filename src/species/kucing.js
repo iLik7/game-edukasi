@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { V3, merge, C, setSH, ell, limb, tube, cone, rel, hairTexture, furMat, addEyes, quadSkeleton, brainGeo } from '../animal.js';
+import { V3, merge, C, setSH, ell, limb, tube, cone, rel, hairTexture, furMat, addEyes, faceKit, quadSkeleton, brainGeo } from '../animal.js';
 import { lerp } from '../util.js';
 
 /* Spec KUCING (Felis catus). Satuan model ~0,1 m, tanah di y = -1.6. */
@@ -19,10 +19,10 @@ function tabby() {
 /* PABRIK KUCING BESAR: kucing, harimau, macan tutul memakai rangka yang sama dengan corak, ekor, dan telinga berbeda.
    o.tex: fungsi tekstur bulu; o.tail: titik-titik ekor; o.roundEars; o.belly: warna perut terang. */
 export function makeCat(o = {}) {
-  const TAIL = o.tail || TAIL0, tex = o.tex || tabby, d = o.leg ?? 0.4;   /* d: tambahan panjang kaki */
+  const TAIL = o.tail || TAIL0, tex = o.tex || tabby, d = o.leg ?? 0.4, mz = o.muzzle || 0.9;   /* d: tambahan panjang kaki */
   const paw = (x, y) => [ell([0.27, 0.16, 0.23], [x, y, 0], 14), ...[-0.15, -0.05, 0.05, 0.15].map((z) => ell([0.12, 0.1, 0.065], [x + 0.24 - Math.abs(z) * 0.4, y - 0.04, z], 8))];
   return {
-  id: 'kucing', groundY: -1.6 - d, worldScale: 0.1, hitR: 0.75, hitY: 0.35,
+  id: 'kucing', groundY: -1.6 - d, uvw: o.uvw || { s: 0.075, sv: 0.12, ring: true }, worldScale: 0.1, hitR: 0.75, hitY: 0.35,
   pivots: { head: HEAD_P, tail: TAIL_P, legs: LEGS },
   walk: { speed: 0.9, step: 5.5, swing: 0.6, radius: 6, keep: 1.6, tailA: 0.28 },
   camTarget: [0.2, 0.1, 0], bg: ['#2a3f52', '#121f2b'],
@@ -31,26 +31,29 @@ export function makeCat(o = {}) {
     setSH(sh);
     const body = merge([ell([2.55, 0.96, 0.82], [0, 0.04, 0], 34), ell([1.2, 1.1, 0.86], [1.35, -0.05, 0], 26), ell([1.15, 0.98, 0.86], [-1.55, 0.02, 0], 26), ell([1.9, 0.78, 0.76], [0, -0.16, 0], 26), limb([2.0, 0.25, 0], [3.0, 0.85, 0], 0.8, 0.6, 18)]);
     const ears = [1, -1].map((s) => o.roundEars ? ell([0.18, 0.32, 0.3], [3.35, 1.78, s * 0.55], 10, [s * 0.3, 0, 0]) : cone(0.36, 0.7, [3.4, 1.85, s * 0.52], [s * 0.28, Math.PI / 4, 0], 4));
-    const head = rel(merge([ell([0.82, 0.74, 0.76], [3.55, 1.12, 0], 26), ell([0.44, 0.27, 0.36], [4.26, 0.9, 0], 20), ell([0.5, 0.36, 0.62], [3.85, 0.86, 0], 20), ...ears]), HEAD_P);
+    const head = rel(merge([ell([0.82, 0.74, 0.76], [3.55, 1.12, 0], 26), ell([0.42, 0.27 * mz, 0.34 * mz], [4.28, 0.88, 0], 22), ell([0.5, 0.36, 0.62], [3.8, 0.86, 0], 20), limb([3.75, 1.36, 0], [4.45, 1.06, 0], 0.3, 0.17 * mz, 14), ell([0.3, 0.14 * mz, 0.24 * mz], [4.18, 0.66, 0], 14), ...(o.ruff ? [1, -1].map((s) => ell([0.26, 0.5, 0.3], [3.45, 0.85, s * 0.52], 16)) : []), ...ears]), HEAD_P);
     const tail = rel(merge([tube(TAIL, 0.2, 28, 8), ell([0.2, 0.2, 0.2], TAIL[4], 10)]), TAIL_P);
     const legs = LEGS.map((p, i) => i < 2
       ? merge([ell([0.42, 0.75, 0.3], [-0.02, 0.1, 0], 18), limb([0, -0.1, 0], [-0.06, -0.72 - d * 0.35, 0], 0.33, 0.24, 14), limb([-0.06, -0.72 - d * 0.35, 0], [0.04, -1.22 - d, 0], 0.22, 0.17, 12), ...paw(0.14, -1.35 - d)])
       : merge([ell([0.62, 0.86, 0.46], [0.04, -0.4, 0], 20), limb([0.12, -0.75, 0], [-0.3, -1.08 - d * 0.45, 0], 0.3, 0.17, 14), limb([-0.3, -1.08 - d * 0.45, 0], [-0.12, -1.4 - d, 0], 0.17, 0.15, 12), ...paw(0.0, -1.52 - d)]));
-    const extra = o.belly ? [[merge([ell([1.8, 0.4, 0.55], [0.1, -0.62, 0], 24), ell([0.55, 0.3, 0.55], [4.05, 0.6, 0], 14)]), 'belly']] : undefined;
+    const extra = o.belly ? [[ell([1.8, 0.4, 0.55], [0.1, -0.62, 0], 24), 'belly']] : undefined;
     setSH(1);
     return { body, head, tail, legs, extra };
   },
   skinMats() { const f = furMat(tex()); if (!o.belly) return f; return { body: f, head: f, tail: f, legs: f, belly: new THREE.MeshPhysicalMaterial({ color: C(...o.belly), roughness: 0.9, sheen: 1, sheenColor: new THREE.Color(1, 1, 1) }) }; },
   face(A, HP) {
-    const mats = addEyes(A.head, HP, { p: [4.13, 1.27, 0.36], r: 0.18, scale: [0.7, 1, 1], iris: o.iris || [0.5, 0.72, 0.18], pupil: o.pupil || 'slit' });
-    const noseM = new THREE.MeshStandardMaterial({ color: 0xd98a8a, roughness: 0.5, transparent: true });
-    const wM = new THREE.LineBasicMaterial({ color: 0xf5efe6, transparent: true, opacity: 0.9 });
-    const n = new THREE.Mesh(ell([0.09, 0.07, 0.12], [4.7 - HP[0], 0.98 - HP[1], 0], 10), noseM); A.head.add(n);
+    const mats = addEyes(A.head, HP, { p: [4.1, 1.27, 0.36], r: o.eyeR || 0.17, iris: o.iris || [0.5, 0.72, 0.18], pupil: o.pupil || 'slit', lid: [0.08, 0.06, 0.05], open: o.open ?? 0.95, sink: 0.5 });
+    const wM = new THREE.LineBasicMaterial({ color: 0xf5efe6, transparent: true, opacity: 0.9 }), K = faceKit(A, HP), W = o.mark || [0.86, 0.72, 0.55];
+    /* bercak pucat khas muka kucing: sekitar moncong, pipi, alis, dan bagian dalam telinga */
+    K.both([4.5, 0.88, 0.2], 0.26 * mz, 0.2 * mz, W, { soft: 0.5 }).decal([4.35, 0.6, 0], 0.26, 0.2, W, { soft: 0.5 }).both([4.0, 1.52, 0.3], 0.13, 0.09, W, { soft: 0.7, a: 0.9 }).both([3.85, 0.72, 0.6], 0.3, 0.24, W, { soft: 0.8, a: 0.85 });
+    K.both([3.6, 1.82, 0.55], 0.15, 0.2, o.roundEars ? [0.86, 0.8, 0.72] : [0.75, 0.52, 0.45], { soft: 0.6, a: 0.8 });
+    K.muzzle({ tip: [4.68, 0.93], w: 0.2 * mz, h: 0.26 * mz, pad: o.nose || [0.8, 0.45, 0.43], tri: true, padW: 0.62, padH: 0.3, mouth: 1.5, holeR: 0.13 });
+    mats.push(...K.build());
     for (const s of [1, -1]) {
       const pts = []; for (let i = 0; i < 3; i++) { const a = (i - 1) * 0.22; pts.push(V3([4.25 - HP[0], 0.9 - HP[1], s * 0.25]), V3([4.45 - HP[0], 0.92 - HP[1] + a, s * 1.2])); }
       A.head.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), wM));
     }
-    return mats.concat([noseM, wM]);
+    return mats.concat([wM]);
   },
   bones() {
     return quadSkeleton({

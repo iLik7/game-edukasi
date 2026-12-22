@@ -26,7 +26,7 @@ export function mergeTagged(list) {
   const out = mergeGeometries(list, false); if (!out) return out;
   const pr = []; let any = false;
   for (const g of list) if (g.userData.prims) { any = true; pr.push(...g.userData.prims); }
-  return any ? tag(out, pr) : out;
+  if (any) tag(out, pr); out.userData.counts = list.map((g) => g.attributes.position.count); return out;
 }
 
 /* ---------- medan jarak ---------- */
@@ -55,8 +55,10 @@ function field(L, n, x, y, z) {
 }
 
 export const canRig = (s) => !!s.walk && !!s.pivots && !s.walk.fly && !s.walk.hop && !s.walk.sideways && !s.walk.legAxis && s.pivots.legs.length === 4;
+/* jenis rangka gerak: 'quad' (berjalan), 'hop' (melompat), 'sprawl' (merangkak kadal), atau null */
+export const rigMode = (s) => (!s.walk || !s.pivots || s.pivots.legs.length !== 4 ? null : s.walk.hop ? 'hop' : s.walk.sprawl ? 'sprawl' : canRig(s) ? 'quad' : null);
 /* parts: hasil spec.bodyParts; memadukan badan, kepala, ekor, kaki, dan tambalan warna sekaligus */
-export function fairParts(spec, parts, scale = 1) {
+export function fairParts(spec, parts, skin = false) {
   const items = [];
   const add = (geo, piv, eps) => { if (geo && geo.userData.prims) items.push({ geo, piv: piv || [0, 0, 0], eps: eps || 0 }); else if (geo) white(geo); };
   add(parts.body); add(parts.head, spec.pivots.head); add(parts.tail, spec.pivots.tail);
@@ -85,10 +87,15 @@ export function fairParts(spec, parts, scale = 1) {
       } else { col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = f > 0.03 ? 1 : 0.45; }
     }
     /* segitiga yang sepenuhnya di dalam tubuh dibuang */
-    if (q.geo.index && !canRig(spec)) { /* hewan berangka gerak: bagian dalam disimpan supaya tidak bolong saat kaki terayun */ const ix = q.geo.index.array, keep = []; for (let i = 0; i < ix.length; i += 3) if (!(deep[ix[i]] && deep[ix[i + 1]] && deep[ix[i + 2]])) keep.push(ix[i], ix[i + 1], ix[i + 2]); q.geo.setIndex(keep); }
+    if (q.geo.index && !rigMode(spec)) { /* hewan berangka gerak: bagian dalam disimpan supaya tidak bolong saat kaki terayun */ const ix = q.geo.index.array, keep = []; for (let i = 0; i < ix.length; i += 3) if (!(deep[ix[i]] && deep[ix[i + 1]] && deep[ix[i + 2]])) keep.push(ix[i], ix[i + 1], ix[i + 2]); q.geo.setIndex(keep); }
     q.geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     P.needsUpdate = N.needsUpdate = true; q.geo.computeBoundingSphere();
+    /* corak diproyeksikan dari samping supaya belang/bercak menyambung di seluruh badan; di kaki belang melingkar */
+    if (skin && spec.uvw) { const u = spec.uvw, uv = q.geo.attributes.uv, leg = parts.legs.includes(q.geo) && u.ring, sv = u.sv || u.s; for (let i = 0; i < n; i++) { const x = P.getX(i) + ox, y = P.getY(i) + oy, z = P.getZ(i) + oz; if (leg) uv.setXY(i, y * u.s * 1.25, (x + z) * sv); else uv.setXY(i, (x + 0.12 * Math.abs(z)) * u.s, (y * 0.9 + z * 0.6) * sv + 0.31); } }
   }
+  /* permukaan kulit untuk menempel detail muka (face.js) */
+  const val = (x, y, z) => field(F, F.length, x, y, z), e = 2e-3;
+  parts.sdf = { val, snap(p) { let x = p.x, y = p.y, z = p.z, g = [1, 0, 0]; for (let i = 0; i < 7; i++) { const f = val(x, y, z); let a = val(x + e, y, z) - val(x - e, y, z), b = val(x, y + e, z) - val(x, y - e, z), c = val(x, y, z + e) - val(x, y, z - e); const l = Math.hypot(a, b, c) || 1; g = [a / l, b / l, c / l]; const s = Math.max(-0.4, Math.min(0.4, f)); x -= g[0] * s; y -= g[1] * s; z -= g[2] * s; if (Math.abs(f) < 1e-4) break; } return { p: new THREE.Vector3(x, y, z), n: new THREE.Vector3(...g) }; } };
   return parts;
 }
 export function white(g) { if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); return g; }

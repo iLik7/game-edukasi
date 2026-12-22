@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { merge, C, setSH, ell, limb, tube, rel, hairTexture, furMat, addEyes, quadSkeleton, brainGeo } from '../animal.js';
+import { merge, C, setSH, ell, limb, tube, rel, hairTexture, furMat, addEyes, faceKit, quadSkeleton, brainGeo } from '../animal.js';
 import { lerp } from '../util.js';
 
 /* PABRIK PRIMATA: berjalan merangkak dengan lengan panjang (tumpuan kepalan tangan) dan kaki pendek pencengkeram.
@@ -32,7 +32,7 @@ export function makePrimate(o) {
     bodyParts(sh) {
       setSH(sh);
       const body = merge([ell([1.15, 0.85, 0.82], [0.05, 0.6, 0], 28, [0, 0, 0.45]), ell([0.75, 0.75, 0.85], [0.75, 1.0, 0], 20), ell([0.7, 0.6, 0.7], [-0.7, 0.3, 0], 18), limb([1.1, 1.2, 0], [1.5, 1.42, 0], 0.4, 0.34)]);
-      const head = rel(merge([ell([0.42 * hs, 0.44 * hs, 0.4 * hs], [1.72, 1.6, 0], 22), ell([0.3 * hs, 0.26 * hs, 0.3 * hs], [2.02, 1.42, 0], 16), ...(o.cheekPads ? [1, -1].map((s) => ell([0.12, 0.38, 0.24], [1.95, 1.55, s * 0.38], 12)) : []),
+      const head = rel(merge([ell([0.42 * hs, 0.44 * hs, 0.4 * hs], [1.72, 1.6, 0], 22), ell([(o.muz || 0.3) * hs, 0.26 * hs, 0.3 * hs], [2.02, 1.4, 0], 20), ...(o.bigEars ? [] : [ell([0.16, 0.08, 0.3 * hs], [2.05, 1.76 + (hs - 1) * 0.3, 0], 14)]), ...(o.cheekPads ? [1, -1].map((s) => ell([0.12, 0.38, 0.24], [1.95, 1.55, s * 0.38], 12)) : []),
         ...(o.bigEars ? [1, -1].map((s) => ell([0.08, 0.3 * hs, 0.22 * hs], [1.6, 1.85, s * 0.42 * hs], 10, [s * 0.4, 0, 0])) : [1, -1].map((s) => ell([0.06, 0.1, 0.08], [1.65, 1.62, s * 0.4 * hs], 8)))]), HEAD_P);
       const tail = rel(ell(o.tail ? [0.08, 0.08, 0.08] : [0.04, 0.04, 0.04], [-1.0, 0.2, 0], 6), TAIL_P);
       const legs = LEGS.map((p, i) => i < 2 ? arm(Math.sign(p[2])) : leg(Math.sign(p[2])));
@@ -42,12 +42,14 @@ export function makePrimate(o) {
     skinMats() { return furMat(hair(), o.sheen || [1, 0.6, 0.35], 0.95); },
     face(A, HP) {
       const ex = 2.05 + (hs - 1) * 0.2, ey = 1.68 + (hs - 1) * 0.2;
-      const mats = addEyes(A.head, HP, { p: [ex, ey, 0.17 * hs], r: eyeR, scale: [0.7, 1, 1], iris: o.iris || [0.35, 0.2, 0.1], pupil: 'round' });
-      const faceM = new THREE.MeshStandardMaterial({ color: C(...(o.faceCol || [0.25, 0.2, 0.18])), roughness: 0.7, transparent: true });
-      const fo = (x, y, z) => [x - HP[0], y - HP[1], z - HP[2]];
-      A.head.add(new THREE.Mesh(merge([ell([0.12, 0.26 * hs, 0.28 * hs], fo(2.06, 1.55, 0), 14), ell([0.2, 0.14, 0.24], fo(2.15, 1.36, 0), 12)]), faceM));
+      const mats = addEyes(A.head, HP, { p: [ex, ey, 0.17 * hs], r: eyeR, toe: 0.25, iris: o.iris || [0.35, 0.2, 0.1], pupil: 'round', lid: (o.faceCol || [0.25, 0.2, 0.18]).map((v) => v * 0.8), sink: o.sink ?? 0.55, irisK: o.irisK, open: o.bigEars ? 1.35 : 1 });
+      const K = faceKit(A, HP), fc = o.faceCol || [0.25, 0.2, 0.18];
+      if (o.cheekPads) K.both([2.05, 1.52, 0.4], 0.2, 0.36, fc, { soft: 0.4 });
+      K.decal([2.4, 1.58, 0], 0.29 * hs, 0.27 * hs, fc, { soft: 0.4 }).decal([2.4, 1.36, 0], 0.27 * hs, 0.2 * hs, fc.map((v) => v * 1.25), { soft: 0.4 });
+      K.muzzle({ tip: [2.02 + (o.muz || 0.3) * hs, 1.42], w: 0.16 * hs, h: 0.2 * hs, pad: o.nosePad, padW: 0.4, padH: 0.25, mouth: 1.2, holeR: 0.16 });
+      mats.push(...K.build());
       if (o.tail) A.tail.add(new THREE.Mesh(tube([[0, 0, 0], [-0.6, 0.3, 0], [-1.3, 0.2, 0.1], [-1.9, 0.6, 0]], 0.04, 16, 5), new THREE.MeshStandardMaterial({ color: C(...o.tail), roughness: 0.9, transparent: true })));
-      return mats.concat([faceM]);
+      return mats;
     },
     bones() {
       return quadSkeleton({
@@ -77,10 +79,10 @@ export function makePrimate(o) {
   };
 }
 
-export const SP_ORANGUTAN = makePrimate({ id: 'orangutan', arm: 1.05, leg: 1, head: 1.05, worldScale: 0.32, cheekPads: true, hair: '#9a4418', faceCol: [0.28, 0.22, 0.2],
+export const SP_ORANGUTAN = makePrimate({ id: 'orangutan', muz: 0.36, eyeR: 0.075, irisK: 0.7, arm: 1.05, leg: 1, head: 1.05, worldScale: 0.32, cheekPads: true, hair: '#9a4418', faceCol: [0.28, 0.22, 0.2],
   vitals: (a) => ({ bpm: Math.round(lerp(60, 120, a)), rr: Math.round(lerp(14, 34, a)) }),
   capText: (s) => 'Perkiraan untuk orangutan: jantung ' + Math.round(lerp(60, 120, s)) + ' detak per menit. ' + (s > 0.6 ? 'Saat bergelantungan dan memanjat, otot lengan dan bahu bekerja paling keras.' : 'Orangutan banyak beristirahat dan bergerak pelan untuk menghemat tenaga.') + ' Angka ini kisaran umum.' });
-export const SP_TARSIUS = makePrimate({ id: 'tarsius', arm: 0.7, leg: 1.3, head: 1.55, eyeR: 0.24, bigEars: true, worldScale: 0.045, hitR: 0.35, tail: [0.45, 0.38, 0.3], hair: '#8a7258', hairDark: 'rgba(60,45,30,0.4)', hairLight: 'rgba(200,180,150,0.3)', sheen: [0.9, 0.85, 0.75], faceCol: [0.55, 0.45, 0.36], iris: [0.7, 0.45, 0.15], limbR: 0.7, radius: 4,
-  walk: { speed: 1.2, step: 6, swing: 0.4, hop: 0.25 },
+export const SP_TARSIUS = makePrimate({ id: 'tarsius', arm: 0.7, leg: 1.3, head: 1.55, eyeR: 0.26, sink: 0.35, irisK: 0.92, nosePad: [0.4, 0.28, 0.24], bigEars: true, worldScale: 0.045, hitR: 0.35, tail: [0.45, 0.38, 0.3], hair: '#8a7258', hairDark: 'rgba(60,45,30,0.4)', hairLight: 'rgba(200,180,150,0.3)', sheen: [0.9, 0.85, 0.75], faceCol: [0.55, 0.45, 0.36], iris: [0.7, 0.45, 0.15], limbR: 0.7, radius: 4,
+  walk: { speed: 1.2, step: 6, swing: 0.4, hop: 0.4, hopT: 0.8 },
   vitals: (a) => ({ bpm: Math.round(lerp(200, 400, a)), rr: Math.round(lerp(40, 90, a)) }),
   capText: (s) => 'Perkiraan kasar untuk tarsius: jantung ' + Math.round(lerp(200, 400, s)) + ' detak per menit. ' + (s > 0.6 ? 'Saat melompat menangkap serangga, kaki belakangnya yang panjang bekerja seperti pegas.' : 'Siang hari tarsius tidur di lubang pohon atau rumpun bambu.') });

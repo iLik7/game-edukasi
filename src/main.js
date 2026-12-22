@@ -62,7 +62,7 @@ import { createAudio } from './audio.js';
 import { createNav, CATS } from './nav.js';
 import { biomeAt, dominant, coastR } from './world.js';
 import { simplifierReady } from './skin.js';
-import { canRig } from './skin.js';
+import { rigMode } from './skin.js';
 import { createBehavior, PERILAKU } from './behavior.js';
 import { createSplash } from './splash.js';
 
@@ -70,7 +70,7 @@ import { createSplash } from './splash.js';
 'use strict';
 const KEY='hutan-ilmu-v1',QKEY='hutan-ilmu-q';
 const TLAYERS=OBJ.layers,TREES=OBJ.specimens,QUIZ=OBJ.quiz;
-const AN=[{data:CAT,spec:SP_KUCING},{data:ruminantData('sapi'),spec:SP_SAPI,extra:[[256,30],[270,28]]},{data:ruminantData('kambing'),spec:SP_KAMBING,extra:[[258,42],[272,36]]},{data:AYAM,spec:SP_AYAM,extra:[[237,27],[241,29],[244,21],[238,21]]},{data:KUPU,spec:SP_KUPU,extra:[[-5,-1],[0,-5.5],[-255,10],[-240,25],[-270,0],[300,-46]]},{data:KATAK,spec:SP_KATAK,extra:[[-19,18],[-17.5,23.5],[-252,28],[-268,12]]},{data:BURUNG,spec:SP_BURUNG,extra:[[-9,2],[11,-5],[-25,-20],[30,15],[240,10]]},{data:KEPITING,spec:SP_KEPITING,extra:[[-22,16],[-22,38],[20,182],[-15,186]]},{data:PENYU,spec:SP_PENYU,extra:[[-12,176],[30,190]]},{data:UNTA,spec:SP_UNTA,extra:[[255,235],[220,190],[150,240],[120,290]]},{data:KERBAU,spec:SP_KERBAU,extra:[[228,-12],[214,-30]]},{data:BEBEK,spec:SP_BEBEK,extra:[[270,-100],[258,-99],[262,-92],[240,-52],[248,-55]]},{data:ENGGANG,spec:SP_ENGGANG,extra:[[-300,-30],[-230,60],[-280,-20]]},{data:ELANG,spec:SP_ELANG,extra:[[10,-260],[-60,-300],[50,-290]]},{data:CENDRAWASIH,spec:SP_CENDRAWASIH,extra:[[-262,-18],[-290,20]]},{data:CEKAKAK,spec:SP_CEKAKAK,extra:[[236,-58],[262,-70]]},{data:JALAK,spec:SP_JALAK,extra:[[16,-6]]},{data:HARIMAU,spec:SP_HARIMAU},{data:MACAN,spec:SP_MACAN},{data:DOMBA,spec:SP_DOMBA,extra:[[262,44],[254,36]]},{data:BANTENG,spec:SP_BANTENG,extra:[[185,112],[165,98]]},{data:RUSA,spec:SP_RUSA,extra:[[-50,-205],[-70,-185]]},{data:KOMODO,spec:SP_KOMODO,extra:[[215,150]]},{data:ORANGUTAN,spec:SP_ORANGUTAN,extra:[[-275,30]]},{data:TARSIUS,spec:SP_TARSIUS}];
+const AN=[{data:CAT,spec:SP_KUCING},{data:ruminantData('sapi'),spec:SP_SAPI,extra:[[256,30],[270,28]]},{data:ruminantData('kambing'),spec:SP_KAMBING,extra:[[258,42],[272,36]]},{data:AYAM,spec:SP_AYAM,extra:[[237,27],[241,29],[244,21],[238,21]]},{data:KUPU,spec:SP_KUPU,extra:[[-5,-1],[0,-5.5],[-255,10],[-240,25],[-270,0],[300,-46]]},{data:KATAK,spec:SP_KATAK,extra:[[-19,18],[-17.5,23.5],[-252,28],[-268,12]]},{data:BURUNG,spec:SP_BURUNG,extra:[[-9,2],[11,-5],[-25,-20],[30,15],[240,10]]},{data:KEPITING,spec:SP_KEPITING,extra:[[-22,16],[-22,38],[20,182],[-15,186]]},{data:PENYU,spec:SP_PENYU,extra:[[-12,176],[30,190],[-36,252,{R:9}],[-10,262,{R:12}]]},{data:UNTA,spec:SP_UNTA,extra:[[255,235],[220,190],[150,240],[120,290]]},{data:KERBAU,spec:SP_KERBAU,extra:[[228,-12],[214,-30]]},{data:BEBEK,spec:SP_BEBEK,extra:[[270,-100],[258,-99],[262,-92],[240,-52],[248,-55]]},{data:ENGGANG,spec:SP_ENGGANG,extra:[[-300,-30],[-230,60],[-280,-20]]},{data:ELANG,spec:SP_ELANG,extra:[[10,-260],[-60,-300],[50,-290]]},{data:CENDRAWASIH,spec:SP_CENDRAWASIH,extra:[[-262,-18],[-290,20]]},{data:CEKAKAK,spec:SP_CEKAKAK,extra:[[236,-58],[262,-70]]},{data:JALAK,spec:SP_JALAK,extra:[[16,-6]]},{data:HARIMAU,spec:SP_HARIMAU},{data:MACAN,spec:SP_MACAN},{data:DOMBA,spec:SP_DOMBA,extra:[[262,44],[254,36]]},{data:BANTENG,spec:SP_BANTENG,extra:[[185,112],[165,98]]},{data:RUSA,spec:SP_RUSA,extra:[[-50,-205],[-70,-185]]},{data:KOMODO,spec:SP_KOMODO,extra:[[215,150]]},{data:ORANGUTAN,spec:SP_ORANGUTAN,extra:[[-275,30]]},{data:TARSIUS,spec:SP_TARSIUS}];
 const FI=FISH_IDS.map(function(id){const d=fishData(id);return {data:d,spec:fishSpec(d.P),fish:true}});
 const MO=['kelapa','bambu'].map(function(id){const d=monoData(id);return {data:d,mono:true,buildD:function(r){return buildMonoDissect(r,{type:id})}}});
 const LF=[{data:DAUN,leaf:true,buildD:function(r){return buildLeafDissect(r)}}];
@@ -204,7 +204,7 @@ AN.forEach(function(a,k){
   a.w.hit.userData.hero=a.hi;heroHits.push(a.w.hit);
   heroObjs.push({g:a.w.group,mk:mk,ring:ring,y:a.w.y});
   a.callT=4+k*5;
-  a.extraW=(a.extra||[]).map(function(p,j){return buildWorldAnimal(world,{heightAt:heightAt,WATER:WATER,blocked:blocked},a.spec,{x:p[0],z:p[1]},900+k*17+j*5,penOf(a.data.id))});
+  a.extraW=(a.extra||[]).map(function(p,j){return buildWorldAnimal(world,{heightAt:heightAt,WATER:WATER,blocked:blocked},a.spec,{x:p[0],z:p[1],swim:p[2]},900+k*17+j*5,penOf(a.data.id))});
 });
 /* ikan di danau: kawanan instanced; spesimen bedah mengikuti ikan pertama tiap jenis */
 const fishW=buildFishSchools(world,{heightAt:heightAt,WATER:WATER},FI.map(function(a){return Object.assign({P:a.data.P},a.data.world)}),LAKE);
@@ -416,8 +416,10 @@ function geoCaption(){
 }
 /* nama gerak sesuai slider Aktivitas (ambang mengikuti pose di rig.js) */
 function gaitText(s){
-  if(!isAnimal()||!D.spec||!canRig(D.spec))return '';
-  if(s<0.28)return 'Diam. Geser Aktivitas untuk melihatnya berjalan sampai berlari. ';
+  const rm=isAnimal()&&D.spec?rigMode(D.spec):null;if(!rm)return '';
+  if(s<0.28)return 'Diam. Geser Aktivitas untuk melihatnya bergerak. ';
+  if(rm==='hop')return 'Melompat: kaki belakang yang terlipat diluruskan cepat seperti pegas, kaki depan meredam pendaratan. ';
+  if(rm==='sprawl')return 'Merangkak: kaki melangkah ke samping sambil badan dan ekor meliuk, sehingga langkahnya lebih panjang. ';
   if(subject==='unta')return 'Melangkah dengan dua kaki di sisi yang sama (pace), ciri khas unta. ';
   return s<0.49?'Berjalan: kaki melangkah satu per satu. ':s<0.8?'Berlari kecil (trot): kaki yang bersilangan melangkah bersama. ':'Berlari: punggung melentur untuk memperpanjang langkah. ';
 }

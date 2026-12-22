@@ -23,7 +23,7 @@ function wingTex() {
     const r = rng(8), X = (u) => (u + 2.1) / 2.8 * N, Y = (v) => N - (v + 0.1) / 3.6 * N;
     x.fillStyle = '#141210'; x.fillRect(0, 0, N, N);
     x.fillStyle = '#f2d77a';
-    for (let i = 0; i < 70; i++) { const u = -1.9 + r() * 2.3, v = r() * 3.3; x.beginPath(); x.ellipse(X(u), Y(v), 6 + r() * 12, 5 + r() * 9, r() * 3, 0, Math.PI * 2); x.fill(); }
+    for (let i = 0; i < 46; i++) { const u = -1.9 + r() * 2.3, v = 0.3 + r() * 2.8; x.beginPath(); x.ellipse(X(u), Y(v), 13 + r() * 22, 9 + r() * 15, r() * 3, 0, Math.PI * 2); x.fill(); }
     for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 0.9; x.beginPath(); x.arc(X(-0.2 + Math.cos(a) * -1.6), Y(Math.sin(a) * 3.0), 7, 0, Math.PI * 2); x.fill(); }
     x.fillStyle = '#d8582a'; x.beginPath(); x.arc(X(-1.6), Y(0.6), 16, 0, Math.PI * 2); x.fill();
     x.fillStyle = '#3c74c8'; x.beginPath(); x.arc(X(-1.6), Y(0.6), 8, 0, Math.PI * 2); x.fill();
