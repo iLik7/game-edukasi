@@ -54,6 +54,7 @@ function field(L, n, x, y, z) {
   return f;
 }
 
+export const canRig = (s) => !!s.walk && !!s.pivots && !s.walk.fly && !s.walk.hop && !s.walk.sideways && !s.walk.legAxis && s.pivots.legs.length === 4;
 /* parts: hasil spec.bodyParts; memadukan badan, kepala, ekor, kaki, dan tambalan warna sekaligus */
 export function fairParts(spec, parts, scale = 1) {
   const items = [];
@@ -84,7 +85,7 @@ export function fairParts(spec, parts, scale = 1) {
       } else { col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = f > 0.03 ? 1 : 0.45; }
     }
     /* segitiga yang sepenuhnya di dalam tubuh dibuang */
-    if (q.geo.index) { const ix = q.geo.index.array, keep = []; for (let i = 0; i < ix.length; i += 3) if (!(deep[ix[i]] && deep[ix[i + 1]] && deep[ix[i + 2]])) keep.push(ix[i], ix[i + 1], ix[i + 2]); q.geo.setIndex(keep); }
+    if (q.geo.index && !canRig(spec)) { /* hewan berangka gerak: bagian dalam disimpan supaya tidak bolong saat kaki terayun */ const ix = q.geo.index.array, keep = []; for (let i = 0; i < ix.length; i += 3) if (!(deep[ix[i]] && deep[ix[i + 1]] && deep[ix[i + 2]])) keep.push(ix[i], ix[i + 1], ix[i + 2]); q.geo.setIndex(keep); }
     q.geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     P.needsUpdate = N.needsUpdate = true; q.geo.computeBoundingSphere();
   }

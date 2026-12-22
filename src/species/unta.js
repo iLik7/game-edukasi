@@ -14,7 +14,7 @@ const sandy = () => tb || (tb = hairTexture('#9c7444', (x, N, r) => { for (let i
 export default {
   id: 'unta', dist: [14, 27], groundY: -3.0, worldScale: 0.38, hitR: 1.1, hitY: 0.8,
   pivots: { head: HEAD_P, tail: TAIL_P, legs: LEGS },
-  walk: { speed: 0.9, step: 3.2, swing: 0.4, radius: 7, keep: 3, graze: 0.4, tailA: 0.3, tailF: 2 },
+  gait: 'pace', walk: { speed: 0.9, step: 3.2, swing: 0.4, radius: 7, keep: 3, graze: 0.4, tailA: 0.3, tailF: 2 },
   camTarget: [0.5, 0, 0], camYaw: 0.9, bg: ['#7a5a34', '#22180c'], pedR: 6.2, dotSize: 0.16,
   vitals: (a) => ({ bpm: Math.round(lerp(40, 90, a)), rr: Math.round(lerp(8, 25, a)) }),
   capText: (s) => 'Suhu tubuh unta dibiarkan naik turun sekitar 34 sampai 41 °C dalam sehari, jadi unta tidak perlu banyak berkeringat untuk mendinginkan badan. ' + (s > 0.6 ? 'Saat berjalan jauh di siang terik, napas dan detak jantung naik.' : 'Saat beristirahat, napasnya lambat dan hemat air.'),

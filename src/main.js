@@ -62,6 +62,7 @@ import { createAudio } from './audio.js';
 import { createNav, CATS } from './nav.js';
 import { biomeAt, dominant, coastR } from './world.js';
 import { simplifierReady } from './skin.js';
+import { canRig } from './skin.js';
 import { createBehavior, PERILAKU } from './behavior.js';
 import { createSplash } from './splash.js';
 
@@ -413,6 +414,13 @@ function geoCaption(){
   if(subject==='jamur'){return s<0.2?'Awal: pohon baru tumbang. Spora jamur yang mendarat mulai tumbuh menjadi hifa.':s<0.45?'Beberapa minggu: miselium (benang putih) menyebar di dalam kayu dan mengeluarkan enzim pencerna.':s<0.8?'Jamur tumbuh dari kayu dan menebar jutaan spora dari bilahnya. Kayu makin lunak dan gelap.':'Bertahun-tahun kemudian: kayu sudah lapuk menjadi humus. Unsur hara kembali ke tanah dan dipakai tunas baru.'}
   return '';
 }
+/* nama gerak sesuai slider Aktivitas (ambang mengikuti pose di rig.js) */
+function gaitText(s){
+  if(!isAnimal()||!D.spec||!canRig(D.spec))return '';
+  if(s<0.28)return 'Diam. Geser Aktivitas untuk melihatnya berjalan sampai berlari. ';
+  if(subject==='unta')return 'Melangkah dengan dua kaki di sisi yang sama (pace), ciri khas unta. ';
+  return s<0.49?'Berjalan: kaki melangkah satu per satu. ':s<0.8?'Berlari kecil (trot): kaki yang bersilangan melangkah bersama. ':'Berlari: punggung melentur untuk memperpanjang langkah. ';
+}
 function sunCaption(){
   const s=dState.sun;
   if(isAnimal()&&anOf(subject).leaf){$('#sunCap').textContent='';return}
@@ -420,8 +428,8 @@ function sunCaption(){
   if(isAnimal()&&anOf(subject).geo){$('#sunCap').textContent=geoCaption();return}
   if(isAnimal()&&anOf(subject).mono){$('#sunCap').textContent=s>0.6?'Cahaya kuat: stomata di daun terbuka lebar, penguapan (transpirasi) tinggi, sehingga air naik cepat lewat xilem di berkas pembuluh. Gula hasil fotosintesis turun lewat floem.':s>0.25?'Cahaya sedang: air naik lebih pelan.':'Gelap: stomata menutup, aliran air melambat.';return}
   if(isFish()){$('#sunCap').textContent=s>0.6?'Ikan aktif: tutup insang bergerak cepat supaya lebih banyak air melewati insang, dan jantung berdetak lebih cepat.':s>0.3?'Aktivitas sedang: tutup insang membuka-menutup dengan teratur.':'Ikan beristirahat: gerakan tutup insang dan detak jantung melambat.';return}
-  if(isAnimal()&&D.spec&&D.spec.capText){$('#sunCap').textContent=D.spec.capText(s);return}
-  if(isAnimal()){const v=D.vitals(s);$('#sunCap').textContent='Perkiraan: jantung '+v.bpm+' detak per menit, napas '+v.rr+' kali per menit. Saat aktif, otot butuh lebih banyak oksigen sehingga jantung dan paru bekerja lebih cepat.'+(['sapi','kambing','kerbau','domba','banteng','rusa'].indexOf(subject)>=0?' Rumen ikut berkontraksi lebih sering.':'')+' Angka ini kisaran umum, bukan patokan diagnosis.';return}
+  if(isAnimal()&&D.spec&&D.spec.capText){$('#sunCap').textContent=gaitText(s)+D.spec.capText(s);return}
+  if(isAnimal()){const v=D.vitals(s);$('#sunCap').textContent=gaitText(s)+'Perkiraan: jantung '+v.bpm+' detak per menit, napas '+v.rr+' kali per menit. Saat aktif, otot butuh lebih banyak oksigen sehingga jantung dan paru bekerja lebih cepat.'+(['sapi','kambing','kerbau','domba','banteng','rusa'].indexOf(subject)>=0?' Rumen ikut berkontraksi lebih sering.':'')+' Angka ini kisaran umum, bukan patokan diagnosis.';return}
   $('#sunCap').textContent=s>0.66?'Matahari terik: daun menguapkan banyak air (transpirasi), sehingga air tertarik naik cepat. Fotosintesis tinggi, banyak gula dikirim lewat floem.'
     :s>0.33?'Cahaya sedang: transpirasi dan fotosintesis berjalan sedang.'
     :'Cahaya rendah atau malam: stomata cenderung menutup, aliran air melambat, dan gula yang dibuat berkurang.';
@@ -896,7 +904,7 @@ setTimeout(function(){$('#loading').style.display='none'},700);
 /* link langsung ke satu objek: ?objek=harimau (tambah &kuis=1 untuk langsung ke kuis) */
 {const q=new URLSearchParams(location.search),id=q.get('objek'),i=id?HEROES.findIndex(function(h){return h.id===id}):-1;
   if(i>=0){const H=HEROES[i];P.x=H.x+4;P.z=H.z+5;P.y=heightAt(P.x,P.z);P.eyeS=0;cam.yaw=Math.atan2(4,5);terrain.update(P,true);doEnter(i);if(q.get('kuis')==='1')setTimeout(function(){if(mode==='dissect')startQuiz()},2600)}}
-if(DEBUG)window.__hi={shareUrl:shareUrl,beh:beh,S:S,hero:function(i){const H=HEROES[i],o=heroObjs[i],a=AN.find(function(q){return q.hi===i});return {x:H.x,z:H.z,y:o.y,t:H.top,d:a?a.spec.hitR*2.6+0.6:9}},AN:AN,ids:function(){return HEROES.map(function(h){return h.id})},oasis:function(){return desert.oasis},sky:sky,setSky:setSky,setT:function(v){tDay=v},enter:function(i){doEnter(i)},enterFx:enterDissect,exit:exitDissect,select:select,P:P,cam:cam,startQuiz:startQuiz,openJournal:openJournal,renderer:renderer,world:world,veg:veg,sky:sky,applyQuality:applyQuality,setTime:function(t){tDay=t},look:function(i,d){const H=HEROES[i];d=d||11;const L=Math.hypot(H.x,H.z-2)||1;P.x=H.x+(0-H.x)/L*d;P.z=H.z+(2-H.z)/L*d;P.y=heightAt(P.x,P.z);cam.yaw=Math.atan2(P.x-H.x,P.z-H.z);cam.pitch=0.22},getMode:function(){return mode},nav:nav,h:heightAt,terrain:terrain,wcam:wcam,THREE:THREE,fx:function(){return [camFx&&camFx.t,camFx&&camFx.dir,dIntro&&dIntro.t]},ds:function(){return dState},fishW:fishW};
+if(DEBUG)window.__hi={fxr:function(){fxW.render(.016)},shareUrl:shareUrl,beh:beh,S:S,hero:function(i){const H=HEROES[i],o=heroObjs[i],a=AN.find(function(q){return q.hi===i});return {x:H.x,z:H.z,y:o.y,t:H.top,d:a?a.spec.hitR*2.6+0.6:9}},AN:AN,ids:function(){return HEROES.map(function(h){return h.id})},oasis:function(){return desert.oasis},sky:sky,setSky:setSky,setT:function(v){tDay=v},enter:function(i){doEnter(i)},enterFx:enterDissect,exit:exitDissect,select:select,P:P,cam:cam,startQuiz:startQuiz,openJournal:openJournal,renderer:renderer,world:world,veg:veg,sky:sky,applyQuality:applyQuality,setTime:function(t){tDay=t},look:function(i,d){const H=HEROES[i];d=d||11;const L=Math.hypot(H.x,H.z-2)||1;P.x=H.x+(0-H.x)/L*d;P.z=H.z+(2-H.z)/L*d;P.y=heightAt(P.x,P.z);cam.yaw=Math.atan2(P.x-H.x,P.z-H.z);cam.pitch=0.22},getMode:function(){return mode},nav:nav,h:heightAt,terrain:terrain,wcam:wcam,THREE:THREE,fx:function(){return [camFx&&camFx.t,camFx&&camFx.dir,dIntro&&dIntro.t]},ds:function(){return dState},fishW:fishW};
 
 let last=performance.now(),paused=false,edgeT=-99;
 /* suasana bioma: kabut, rona langit, dan nama wilayah saat berpindah */
