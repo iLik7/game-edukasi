@@ -21,7 +21,7 @@ const leoTex = () => T.l || (T.l = hairTexture('#c88a3a', (x, N, r) => {
 const collar = (B) => ({ organs(addO, organMat) { const R = B.organs(addO, organMat); addO('konservasi', merge([new THREE.TorusGeometry(0.72, 0.08, 8, 24).rotateY(Math.PI / 2).rotateZ(0.6).translate(2.55, 0.75, 0), new THREE.BoxGeometry(0.3, 0.25, 0.35).translate(2.25, 0.05, 0)].map((g) => g.index ? g.toNonIndexed() : g)), organMat([0.2, 0.25, 0.2], 0.5, 0.3)); return R; } });
 const LOW_TAIL = [[-2.6, 0.2, 0], [-3.4, -0.2, 0.05], [-4.0, -0.8, 0.1], [-4.4, -1.1, 0], [-4.8, -1.0, -0.1]];
 
-const HB = makeCat({ tex: tigerTex, tail: LOW_TAIL, roundEars: true, belly: [0.95, 0.92, 0.85], iris: [0.9, 0.7, 0.2], pupil: 'round' }), MB = makeCat({ tex: leoTex, tail: LOW_TAIL, roundEars: true, belly: [0.93, 0.9, 0.8], iris: [0.75, 0.75, 0.3], pupil: 'round' });
+const HB = makeCat({ leg: 0.6, tex: tigerTex, tail: LOW_TAIL, roundEars: true, belly: [0.95, 0.92, 0.85], iris: [0.9, 0.7, 0.2], pupil: 'round' }), MB = makeCat({ leg: 0.45, tex: leoTex, tail: LOW_TAIL, roundEars: true, belly: [0.93, 0.9, 0.8], iris: [0.75, 0.75, 0.3], pupil: 'round' });
 export const SP_HARIMAU = {
   ...HB, ...collar(HB), capText: (s) => 'Perkiraan untuk harimau: jantung ' + Math.round(lerp(55, 120, s)) + ' detak per menit, napas ' + Math.round(lerp(10, 30, s)) + ' kali per menit. ' + (s > 0.6 ? 'Saat menyergap mangsa, harimau berlari sangat cepat tetapi hanya dalam jarak pendek.' : 'Harimau banyak beristirahat untuk menghemat tenaga.') + ' Angka ini kisaran umum.', id: 'harimau', worldScale: 0.36, hitR: 0.8, dist: [12, 22],
   walk: { speed: 0.9, step: 4.2, swing: 0.55, radius: 18, keep: 2.2, tailA: 0.18 },

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { tag, ellPrim, limbPrim, mergeTagged, fairParts, white, farMesh } from './skin.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TAU, clamp, smooth, rng } from './util.js';
 import dirtUrl from '../node_modules/@dgreenheck/ez-tree/src/app/public/dirt_color.jpg';
@@ -12,7 +12,7 @@ import dirtNUrl from '../node_modules/@dgreenheck/ez-tree/src/app/public/dirt_no
 
 /* ---------- helper geometri (dipakai oleh spec) ---------- */
 export const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
-export const merge = (a) => mergeGeometries(a, false);
+export const merge = mergeTagged;
 export const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 let SH = 1; /* faktor penyusutan jari-jari: lapisan otot = bentuk kulit yang lebih tipis di tempat yang sama */
 export const setSH = (v) => { SH = v; };
@@ -20,7 +20,11 @@ export function ell(r, p, seg = 22, rot) {
   const g = new THREE.SphereGeometry(1, seg, Math.max(8, Math.round(seg * 0.7)));
   g.scale(r[0] * SH, r[1] * SH, r[2] * SH);
   if (rot) { g.rotateX(rot[0]); g.rotateY(rot[1]); g.rotateZ(rot[2]); }
-  g.translate(p[0], p[1], p[2]); return g;
+  g.translate(p[0], p[1], p[2]);
+  const m = new THREE.Matrix4().makeScale(r[0] * SH, r[1] * SH, r[2] * SH), t = new THREE.Matrix4();
+  if (rot) { m.premultiply(t.makeRotationX(rot[0])); m.premultiply(t.makeRotationY(rot[1])); m.premultiply(t.makeRotationZ(rot[2])); }
+  m.premultiply(t.makeTranslation(p[0], p[1], p[2]));
+  return tag(g, ellPrim([r[0] * SH, r[1] * SH, r[2] * SH], m));
 }
 export function limb(a, b, r1, r2, seg = 10) {
   const s0 = SH; r1 *= s0; r2 *= s0; SH = 1;
@@ -28,9 +32,13 @@ export function limb(a, b, r1, r2, seg = 10) {
   const c = new THREE.CylinderGeometry(r2, r1, L, seg, 1, true);
   c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));
   c.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
-  const out = merge([c, ell([r1, r1, r1], a, seg), ell([r2, r2, r2], b, seg)]); SH = s0; return out;
+  const out = merge([c, ell([r1, r1, r1], a, seg), ell([r2, r2, r2], b, seg)]); out.userData.prims = [limbPrim(A, B, r1, r2)]; SH = s0; return out;
 }
-export function tube(pts, r, seg = 24, radial = 8) { return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(V3)), seg, r * SH, radial, false); }
+export function tube(pts, r, seg = 24, radial = 8) {
+  const c = new THREE.CatmullRomCurve3(pts.map(V3)), n = Math.min(10, Math.max(3, pts.length * 2 - 2)), q = c.getPoints(n), pr = [];
+  for (let i = 0; i < n; i++) pr.push(limbPrim(q[i], q[i + 1], r * SH, r * SH));
+  return tag(new THREE.TubeGeometry(c, seg, r * SH, radial, false), pr);
+}
 export function cone(r, h, p, rot, seg = 8) { const g = new THREE.ConeGeometry(r * SH, h * SH, seg, 1); if (rot) { g.rotateX(rot[0]); g.rotateY(rot[1]); g.rotateZ(rot[2]); } g.translate(p[0], p[1], p[2]); return g; }
 export const rel = (g, P) => { g.translate(-P[0], -P[1], -P[2]); return g; };
 
@@ -72,7 +80,7 @@ export function addEyes(head, HP, o) {
   for (const s of [1, -1]) {
     const e = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), eyeM);
     const sc = o.scale || [0.75, 1, 1]; e.scale.set(o.r * sc[0], o.r * sc[1], o.r * sc[2]);
-    e.position.set(o.p[0] - HP[0], o.p[1] - HP[1], s * o.p[2] - HP[2]); head.add(e);
+    e.position.set(o.p[0] - HP[0], o.p[1] - HP[1], s * o.p[2] - HP[2]); e.userData.tiny = true; head.add(e);
     /* arah pandang: depan (+x, pemangsa) atau samping (+/-z, hewan mangsa) */
     const out = o.side ? new THREE.Vector3(0.35, 0.05, s).normalize() : new THREE.Vector3(1, 0, s * 0.35).normalize();
     let pg;
@@ -83,6 +91,7 @@ export function addEyes(head, HP, o) {
     if (o.noPupil) continue;
     const pu = new THREE.Mesh(pg, pupM);
     pu.position.copy(e.position).addScaledVector(out, o.r * (o.side ? 0.93 : 0.76));
+    pu.userData.tiny = true;
     pu.lookAt(pu.position.clone().add(out));
     head.add(pu);
   }
@@ -90,7 +99,10 @@ export function addEyes(head, HP, o) {
 }
 
 /* rakit bagian (kulit/otot) menjadi grup berengsel; mats boleh satu material atau {body, head, tail, legs} */
-function assemble(spec, parts, mats, layer) {
+function assemble(spec, parts, mats, layer, done) {
+  /* sambungan tubuh dihaluskan; hasilnya dipakai ulang oleh hewan lain dari spesies yang sama */
+  if (!done) fairParts(spec, parts);
+  for (const m of mats.isMaterial ? [mats] : Object.values(mats)) m.vertexColors = true;
   const M = (k) => (mats.isMaterial ? mats : (mats[k] || mats.body));
   const root = new THREE.Group(), meshes = [];
   const mk = (geo, piv, k) => { const m = new THREE.Mesh(geo, M(k)); m.castShadow = m.receiveShadow = true; m.userData.layer = layer; const g = new THREE.Group(); g.position.set(piv[0], piv[1], piv[2]); g.add(m); meshes.push(m); root.add(g); return g; };
@@ -102,26 +114,59 @@ function assemble(spec, parts, mats, layer) {
   return { root, meshes, head, tail, legs, wings };
 }
 
+const LPZLen = (s) => s.pivots.legs.length;
+
 /* ================= HEWAN DI DUNIA ================= */
+const PARTS = new Map();
+/* anak hewan: spec yang sama, warna bulu halus polos */
+function tinted(spec) {
+  const m = spec.skinMats(); if (!spec.tint) return m;
+  const f = (q) => { const c = q.clone(); if (q.alphaTest) return c; c.map = c.bumpMap = null; c.color.setRGB(...spec.tint, THREE.SRGBColorSpace); return c; };
+  return m.isMaterial ? f(m) : Object.fromEntries(Object.entries(m).map(([k, v]) => [k, f(v)]));
+}
 export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = null) {
   const { heightAt, WATER } = env, S = spec.worldScale, G = -spec.groundY;
-  const A = assemble(spec, spec.bodyParts(1), spec.skinMats(), 'kulit');
+  let Q = PARTS.get(spec); const fresh = !Q; if (fresh) PARTS.set(spec, Q = { parts: spec.bodyParts(1), mats: tinted(spec) });
+  const A = assemble(spec, Q.parts, Q.mats, 'kulit', !fresh);
   if (spec.face) spec.face(A, spec.pivots.head);
+  A.root.traverse((o) => { if (o.isMesh && o.material.vertexColors) white(o.geometry); });
+  /* versi jauh: satu mesh ringan (hewan tanpa sayap) */
+  if (!A.wings.length && Q.far === undefined) Q.far = farMesh(A.root, spec.worldScale > 0.12 ? 900 : 450);
+  const far = Q.far ? new THREE.Mesh(Q.far.geometry, Q.far.material) : null;
   A.root.scale.setScalar(S);
   /* di dunia hanya badan yang membuat bayangan (hewan sangat kecil: tanpa bayangan) supaya draw call hemat */
   A.root.traverse((o) => { if (o.isMesh || o.isLineSegments) o.castShadow = S >= 0.05 && o === A.meshes[0]; });
   const wrap = new THREE.Group(); wrap.add(A.root); scene.add(wrap);
+  if (far) { far.scale.setScalar(S); far.visible = false; wrap.add(far); }
+  const tiny = []; A.root.traverse((o) => { if (o.userData.tiny) tiny.push(o); });
+  const lodD = 12 + S * 42;
   const hit = new THREE.Mesh(new THREE.SphereGeometry(spec.hitR, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
   scene.add(hit);
-  const W = spec.walk, r = rng(seed), an = { group: wrap, hit, x: home.x, z: home.z, y: heightAt(home.x, home.z), yaw: r() * TAU, parts: A };
+  const W = spec.walk, r = rng(seed), an = { group: wrap, hit, x: home.x, z: home.z, y: heightAt(home.x, home.z), yaw: r() * TAU, parts: A, home, cmd: null, flying: !!W.fly };
+  let vNow = 0, cr = 0, pitch = 0, altC = null, yOff = 0; const quad = !W.fly && !W.hop && !W.sideways && LPZLen(spec) >= 4;
   const LPZ = spec.pivots.legs.map((p) => Math.sign(p[2]));
   let st = 'idle', timer = 2 + r() * 3, tx = home.x, tz = home.z, phase = 0, amp = 0, graze = 0, grazeT = 0, flA = W.perch ? 0 : 1;
   /* W.perch: burung hinggap di tanah saat diam dan terbang saat berpindah. W.sideways: berjalan menyamping (kepiting). */
   const headTo = (want) => { if (W.sideways) { const a1 = want + Math.PI / 2, a2 = want - Math.PI / 2, d1 = Math.atan2(Math.sin(a1 - an.yaw), Math.cos(a1 - an.yaw)), d2 = Math.atan2(Math.sin(a2 - an.yaw), Math.cos(a2 - an.yaw)); return Math.abs(d1) < Math.abs(d2) ? d1 : d2; } const d = want - an.yaw; return Math.atan2(Math.sin(d), Math.cos(d)); };
   an.update = (dt, T, P) => {
     const dxp = P.x - an.x, dzp = P.z - an.z, dp = Math.hypot(dxp, dzp);
-    let speed = 0;
-    if (st === 'idle') {
+    if (far) { const f = dp > lodD * (far.visible ? 0.92 : 1); if (f !== far.visible) { far.visible = f; A.root.visible = !f; } }
+    if (tiny.length) { const v = dp < 9 + S * 30; if (v !== tiny[0].visible) for (const o of tiny) o.visible = v; }
+    let speed = 0; const cmd = an.cmd;
+    if (cmd) {
+      /* perintah dari behavior.js: menuju titik, dengan menghindari batang/batu di depan */
+      st = 'idle'; timer = 2 + r() * 3; grazeT = 0;
+      const dx = cmd.x - an.x, dz = cmd.z - an.z, d = Math.hypot(dx, dz); vNow += (cmd.speed - vNow) * Math.min(1, dt * 5);
+      if (d > 0.12 && cmd.speed > 0) {
+        let a = Math.atan2(-dz, dx); const sp = Math.min(vNow, d / Math.max(dt, 1e-3)); speed = sp;
+        if (!W.fly && env.blocked) { const L = 0.5 + sp * 0.12, free = (q) => { const x = an.x + Math.cos(q) * L, z = an.z - Math.sin(q) * L; return !env.blocked(x, z, 0.25) && heightAt(x, z) > WATER + 0.3; }; if (!free(a)) { let ok = false; for (const o of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) if (free(a + o)) { a += o; ok = true; break; } if (!ok) { speed = 0; cmd.done = true; } } }
+        an.yaw += headTo(a) * Math.min(1, dt * (sp > 3 ? 7 : 4));
+        an.x += Math.cos(a) * speed * dt; an.z -= Math.sin(a) * speed * dt;
+        if (bounds) { const bx = an.x - bounds.x, bz = an.z - bounds.z, bd = Math.hypot(bx, bz), m = bounds.r - 0.6; if (bd > m) { an.x = bounds.x + bx / bd * m; an.z = bounds.z + bz / bd * m; cmd.done = true; } }
+      } else cmd.done = cmd.speed > 0;
+      if (cmd.face) { const q = Math.atan2(-(cmd.face.z - an.z), cmd.face.x - an.x) - an.yaw; an.yaw += Math.atan2(Math.sin(q), Math.cos(q)) * Math.min(1, dt * 4); }
+    } else if (st === 'idle') {
+      vNow = 0;
       timer -= dt;
       if (dp < 3 && !W.graze && !W.fly && !W.sideways) { const want = Math.atan2(-dzp, dxp); let d = want - an.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); an.yaw += d * Math.min(1, dt * 3); }
       if (timer <= 0 && (dp > W.keep || W.fly)) {
@@ -139,22 +184,30 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
     /* merumput: kepala turun saat diam */
     grazeT -= dt; const gT = (st === 'idle' && grazeT > 0) ? 1 : 0; graze += (gT - graze) * Math.min(1, dt * 2);
     amp += ((speed > 0 ? 1 : 0) - amp) * Math.min(1, dt * 6); phase += speed * dt * W.step;
-    const sw = Math.sin(phase) * W.swing * amp;
+    const gal = quad ? clamp((speed - W.speed * 2.6) / (W.speed * 2), 0, 1) : 0, sw = Math.sin(phase) * W.swing * amp * (1 + gal * 0.7);
     /* kaki berselang-seling (2, 4, atau 6 kaki); katak: kaki belakang menendang saat melompat */
     if (W.hop) { const hk = Math.max(0, Math.sin(phase)) * amp; A.legs.forEach((g, i) => { g.rotation.z = i >= 2 ? -1.1 * hk : 0.5 * hk; }); }
     else if (W.legAxis === 'y') A.legs.forEach((g, i) => { g.rotation.y = sw * (((i % 2) ^ ((i >> 1) % 2)) ? -1 : 1) * Math.sign(LPZ[i] || 1); });
     else if (W.sideways) A.legs.forEach((g, i) => { g.rotation.x = sw * ((i + (i >> 1)) % 2 ? -1 : 1) * (W.legMask && !W.legMask[i] ? 0 : 1); });
+    else if (gal > 0.3) A.legs.forEach((g, i) => { g.rotation.z = Math.sin(phase + (i >= 2 ? 2.4 : 0) + (i % 2) * 0.45) * W.swing * amp * 1.9; });   /* lari: pasangan kaki depan dan belakang mendorong bergantian */
     else A.legs.forEach((g, i) => { g.rotation.z = sw * (((i % 2) ^ ((i >> 1) % 2)) ? -1 : 1) * (i >= 2 ? 0.9 : 1); });
-    if (W.perch) flA += ((st === 'walk' ? 1 : 0) - flA) * Math.min(1, dt * 2.5);
+    if (W.perch) flA += ((st === 'walk' || cmd ? 1 : 0) - flA) * Math.min(1, dt * (cmd ? 6 : 2.5));
     if (A.wings.length) { const fl = W.fly ? (Math.sin(T * (W.flapF || 13) + seed) * 0.75 + 0.35) * flA + (W.wingRest || 0.35) * (1 - flA) : 0.35; A.wings.forEach((g) => { g.rotation.x = -g.userData.side * fl; if (W.fold) g.rotation.y = -g.userData.side * W.fold * (1 - flA); }); }
     A.tail.rotation.y = Math.sin(T * (W.tailF || 1.4)) * (W.tailA || 0.28);
-    A.head.rotation.z = Math.sin(T * 0.8) * 0.04 - amp * 0.04 - graze * (W.graze || 0) + (graze > 0.5 ? Math.sin(T * 7) * 0.03 : 0);
+    A.head.rotation.z = Math.sin(T * 0.8) * 0.04 - amp * 0.04 - graze * (W.graze || 0) - cr * 0.22 + (graze > 0.5 ? Math.sin(T * 7) * 0.03 : 0);
     an.y += (heightAt(an.x, an.z) - an.y) * Math.min(1, dt * 10);
     let lift = Math.abs(Math.sin(phase)) * 0.012 * amp;
     if (W.hop) lift = Math.max(0, Math.sin(phase)) * W.hop * amp;
     if (W.fly) lift = (W.fly + Math.sin(T * 0.9 + seed) * 0.35 + Math.sin(T * 3.1) * 0.06) * flA;
+    /* ketinggian terbang yang diperintahkan (melayang, menukik) */
+    if (cmd && (cmd.alt != null || cmd.altAbs != null)) { const want = cmd.altAbs != null ? cmd.altAbs - an.y : cmd.alt; if (altC === null) altC = an.alt || 0; altC += (want - altC) * Math.min(1, dt * (cmd.dive ? 5 : 1.6)); lift = altC; }
+    else if (altC !== null) { altC += (lift - altC) * Math.min(1, dt * 2); if (Math.abs(altC - lift) < 0.05) altC = null; else lift = altC; }
+    if (cmd && cmd.leap) lift += cmd.leap;
+    cr += ((cmd && cmd.crouch || 0) - cr) * Math.min(1, dt * 4); yOff = cr * G * S * 0.2;
+    /* badan mengikuti kemiringan tanah + anggukan saat lari */
+    if (quad && S > 0.12 && dp < 60) { const L = 0.9 * S * 3, e = 0.7, c0 = Math.cos(an.yaw) * e * L, s0 = Math.sin(an.yaw) * e * L, sl = Math.atan2(heightAt(an.x + c0, an.z - s0) - heightAt(an.x - c0, an.z + s0), 2 * e * L); pitch += (clamp(sl, -0.5, 0.5) - pitch) * Math.min(1, dt * 6); wrap.rotation.z = pitch + gal * Math.sin(phase + 0.8) * 0.09; }
     an.alt = lift;
-    wrap.position.set(an.x, an.y + G * S + lift, an.z); wrap.rotation.y = an.yaw;
+    wrap.position.set(an.x, an.y + G * S + lift - yOff, an.z); wrap.rotation.y = an.yaw;
     if (W.fly) wrap.rotation.z = Math.sin(T * 2.3 + seed) * 0.15 * flA;
     hit.position.set(an.x, an.y + spec.hitY + (W.fly ? lift : 0), an.z);
   };
@@ -186,6 +239,7 @@ export function buildAnimalDissect(renderer, spec) {
   const reg = (id, m) => { (ent[id] || (ent[id] = { mats: [], meshes: [] })); if (!ent[id].mats.includes(m.material)) ent[id].mats.push(m.material); ent[id].meshes.push(m); m.userData.layer = id; layerMeshes.push(m); };
 
   const skinA = assemble(spec, spec.bodyParts(1), spec.skinMats(), 'kulit'); const extraMats = spec.face ? spec.face(skinA, spec.pivots.head) : [];
+  skinA.root.traverse((o) => { if (o.isMesh && o.material.vertexColors) white(o.geometry); });
   skinA.wings.forEach((g) => { g.rotation.x = -g.userData.side * (spec.wingRest ?? 0.3); });
   rig.add(skinA.root); skinA.meshes.forEach((m) => reg('kulit', m));
   const mm = spec.muscleMat ? spec.muscleMat() : new THREE.MeshPhysicalMaterial({ map: muscleTexture(), roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.4 });

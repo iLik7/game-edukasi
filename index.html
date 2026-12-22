@@ -36,6 +36,7 @@
   <button type="button" id="wxPause" class="wxtog" aria-pressed="false">Hentikan jam</button>
   <p class="wxh">Cuaca</p>
   <div class="seg seg3" id="wxSky"><button type="button" data-w="cerah">Cerah</button><button type="button" data-w="mendung">Mendung</button><button type="button" data-w="hujan">Hujan</button></div>
+  <button type="button" id="fpsTog" class="wxtog" aria-pressed="false">Tampilkan FPS</button>
   <p class="wxn">1 jam di game = 1 menit sungguhan.</p>
 </div>
 <canvas id="mini" class="fixed world-ui show" aria-label="Peta mini, ketuk untuk membuka peta"></canvas>
@@ -83,6 +84,8 @@
 
 <div id="fade"></div>
 <div id="toast" role="status"></div>
+<div id="beh" role="status"></div>
+<div id="fps" hidden></div>
 <div id="zone" aria-live="polite"></div>
 <div id="modal" role="dialog" aria-modal="true"><div id="sheet"></div></div>
 <div id="nogl"><div><h2 style="font:700 24px var(--f-display);margin:0 0 8px">Grafik 3D tidak bisa dijalankan</h2><p style="color:var(--muted);margin:0">Peramban atau perangkat ini belum mendukung WebGL. Coba peramban lain atau perbarui perangkat.</p></div></div>

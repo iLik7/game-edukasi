@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { Tree, TreePreset } from '../node_modules/@dgreenheck/ez-tree/src/lib/index.js';
+import { bakeImpostor, impostorField } from './impostor.js';
+import { simplify } from './skin.js';
 import { TAU, clamp, smooth, rng, yieldFrame } from './util.js';
 import { biomeAt, ISLAND_R } from './world.js';
 import { heightAt, hash, WATER, SIZE, GLSL_TERRAIN, pathDist, pathUniforms, PATH_W, LAKE, START, riverInfo } from './terrain.js';
@@ -168,30 +170,31 @@ function buildGrass(scene, maxCount, clr = []) {
   return { mesh, u, maxCount, geo: g };
 }
 
-/* ---------- penyebaran pohon per chunk ---------- */
-function chunkInstances(scene, variant, spots, chunks, size, lod) {
-  const byKey = new Map();
-  for (const s of spots) {
-    const k = Math.floor(s.x / size) + ',' + Math.floor(s.z / size);
-    (byKey.get(k) || byKey.set(k, []).get(k)).push(s);
-  }
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
-  byKey.forEach((arr, k) => {
-    const [kx, kz] = k.split(',').map(Number);
-    const bark = new THREE.InstancedMesh(variant.barkGeo, variant.barkMat, arr.length);
-    const leaf = new THREE.InstancedMesh(variant.leafGeo, variant.leafMat, arr.length);
-    leaf.customDepthMaterial = variant.depthMat; leaf.userData.noAO = true;
-    arr.forEach((s, i) => {
-      e.set(0, s.r * TAU, 0); q.setFromEuler(e); p.set(s.x, s.y - 0.1, s.z);
-      const f = variant.scale * s.s; sc.set(f, f, f * (0.92 + s.c * 0.16)); m4.compose(p, q, sc);
-      bark.setMatrixAt(i, m4); leaf.setMatrixAt(i, m4);
-      c.setRGB(0.82 + s.c * 0.3, 0.86 + s.c * 0.26, 0.78 + s.c * 0.2); leaf.setColorAt(i, c);
-    });
-    for (const m of [bark, leaf]) { m.castShadow = lod === 0; m.receiveShadow = true; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); m.visible = false; scene.add(m); }
-    bark.userData.bark = true;
-    leaf.instanceColor.needsUpdate = true;
-    chunks.push({ cx: (kx + 0.5) * size, cz: (kz + 0.5) * size, half: size * 0.72, meshes: [bark, leaf], n: arr.length, lod: lod || 0, bush: !!variant.bush });
+/* ---------- pohon 3D hanya di dekat pemain ----------
+   Tiap jenis punya dua mesh instanced (rinci & ringan). Isinya disusun ulang per pohon saat pemain bergerak atau menoleh;
+   pohon di luar jarak itu digambar sebagai impostor. lods: [{variant, cap}] dari yang paling dekat. */
+function nearTrees(scene, lods, spots, bush) {
+  const sets = lods.map(({ variant, cap }, li) => {
+    const bark = new THREE.InstancedMesh(variant.barkGeo, variant.barkMat, cap), leaf = new THREE.InstancedMesh(variant.leafGeo, variant.leafMat, cap);
+    leaf.customDepthMaterial = variant.depthMat; leaf.userData.noAO = true; leaf.setColorAt(0, new THREE.Color(1, 1, 1)); leaf.instanceColor.setUsage(THREE.DynamicDrawUsage); bark.instanceMatrix.setUsage(THREE.DynamicDrawUsage); leaf.instanceMatrix = bark.instanceMatrix;
+    for (const m of [bark, leaf]) { m.castShadow = li === 0; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.visible = false; scene.add(m); }
+    return { bark, leaf, cap, scale: variant.scale };
   });
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+  return { sets, bush, n: spots.length,
+    /* dist: batas jarak tiap lod; (fx,fz) arah pandang, cosV batas kerucut pandang */
+    fill(px, pz, dist, fx, fz, cosV) {
+      const n = sets.map(() => 0), far = dist[dist.length - 1];
+      for (const s of spots) {
+        const dx = s.x - px, dz = s.z - pz, d = Math.hypot(dx, dz); if (d >= far) continue;
+        if (d > 16 && (dx * fx + dz * fz) / d < cosV) continue;
+        let li = 0; while (d >= dist[li]) li++;
+        const S = sets[li], i = n[li]; if (i >= S.cap) continue; n[li]++;
+        const f = S.scale * s.s; m4.compose(p.set(s.x, s.y - 0.1, s.z), q.setFromAxisAngle(up, s.r * TAU), sc.set(f, f, f)); S.bark.setMatrixAt(i, m4);
+        S.leaf.setColorAt(i, c.setRGB(0.82 + s.c * 0.3, 0.86 + s.c * 0.26, 0.78 + s.c * 0.2));
+      }
+      sets.forEach((S, i) => { S.bark.count = S.leaf.count = n[i]; S.bark.visible = S.leaf.visible = n[i] > 0; if (n[i]) { S.bark.instanceMatrix.needsUpdate = true; S.leaf.instanceColor.needsUpdate = true; } });
+    } };
 }
 
 /* ---------- GLB (batu, bunga) ---------- */
@@ -214,8 +217,8 @@ function normalizedMeshes(root, targetSize) {
   return out;
 }
 
-export async function buildVegetation({ scene, heroes, clear = [], grassClear = [], addObs, progress, quality }) {
-  const chunkSize = 40, chunks = [], lowDetail = { v: quality === 'hemat' };
+export async function buildVegetation({ scene, heroes, clear = [], grassClear = [], addObs, progress, quality, renderer }) {
+  const near = [], lowDetail = { v: quality === 'hemat' };
   const step = async (t, f) => { progress && progress(f, t); await yieldFrame(); };
 
   /* varian pohon ambient */
@@ -282,7 +285,11 @@ export async function buildVegetation({ scene, heroes, clear = [], grassClear = 
       addObs(x, z, Math.max(0.28, Math.min(0.9, variants[vi].trunkR * 0.6)));
     }
   }
-  variants.forEach((v, i) => { if (groups[i].length) { chunkInstances(scene, v, groups[i], chunks, chunkSize, 0); chunkInstances(scene, lites[i], groups[i], chunks, chunkSize, 1); } });
+  variants.forEach((v, i) => { if (groups[i].length) near.push(nearTrees(scene, [{ variant: v, cap: 60 }, { variant: lites[i], cap: 160 }], groups[i], false)); });
+  const IU = { uPl: { value: new THREE.Vector2() }, uRange: { value: new THREE.Vector2(26, 400) } }, BU = { uPl: IU.uPl, uRange: { value: new THREE.Vector2(20, 110) } };
+  const chunkOf = (s) => [s.x, s.z, 0];
+  await step('Memotret pohon jauh…', 0.36);
+  variants.forEach((v, i) => { if (groups[i].length) impostorField(scene, bakeImpostor(renderer, v), v.scale, groups[i], chunkOf, IU); });
   await step('Menanam semak…', 0.4);
 
   /* semak */
@@ -296,7 +303,7 @@ export async function buildVegetation({ scene, heroes, clear = [], grassClear = 
     bs[i % 3].push({ x, y: h, z, s: 0.7 + rb() * 0.7, r: rb(), c: rb() }); i++;
   }
   { const ro = rng(654); for (let i = 0; i < 2600; i++) { const x = (ro() * 2 - 1) * ISLAND_R, z = (ro() * 2 - 1) * ISLAND_R; if (Math.hypot(x, z) < 125) continue; const B = biomeAt(x, z); if (ro() > B.hujan * 1.2 + B.gunung * 0.15) continue; const h = heightAt(x, z); if (h < WATER + 1 || h > 80) continue; bs[i % 3].push({ x, y: h, z, s: 0.9 + ro() * 0.9, r: ro(), c: ro() }); } }
-  bushVars.forEach((v, i) => chunkInstances(scene, v, bs[i], chunks, chunkSize, 0));
+  bushVars.forEach((v, i) => { near.push(nearTrees(scene, [{ variant: v, cap: 90 }], bs[i], true)); impostorField(scene, bakeImpostor(renderer, v), v.scale, bs[i], chunkOf, BU); });
   await step('Menanam rumput…', 0.5);
 
   /* pohon bertanda */
@@ -374,7 +381,7 @@ export async function buildVegetation({ scene, heroes, clear = [], grassClear = 
     }
     for (const f of ['flower_blue', 'flower_white', 'flower_yellow']) {
       const gl = await loadGlb('assets/models/' + f + '.glb');
-      const parts = normalizedMeshes(gl.scene, 0.4);
+      const parts = normalizedMeshes(gl.scene, 0.4); for (const p of parts) p.geo = simplify(p.geo, 0.4, 0.06);
       const mine = spotsF.filter((_, i) => i % 3 === ['flower_blue', 'flower_white', 'flower_yellow'].indexOf(f));
       for (const part of parts) {
         const im = new THREE.InstancedMesh(part.geo, part.mat, mine.length);
@@ -385,25 +392,25 @@ export async function buildVegetation({ scene, heroes, clear = [], grassClear = 
   } catch (err) { console.warn('flower load failed', err); }
   await step('Selesai', 1);
 
-  const info = { treeVariants: variants.map((v, i) => ({ b: v.btris, l: v.ltris, lb: lites[i].btris, ll: lites[i].ltris })), bush: bushVars.map((v) => ({ b: v.btris, l: v.ltris })), chunkCount: chunks.length };
+  const info = { treeVariants: variants.map((v, i) => ({ b: v.btris, l: v.ltris, lb: lites[i].btris, ll: lites[i].ltris })), bush: bushVars.map((v) => ({ b: v.btris, l: v.ltris })), trees: groups.map((g) => g.length), bushes: bs.map((g) => g.length) };
+  let lx = 1e9, lz = 0, lyaw = 0;
   return {
-    heroObjs, heroHits, grass, chunks, info,
+    heroObjs, heroHits, grass, info,
     setQuality(q) {
       lowDetail.v = q === 'hemat';
       /* Hemat: batang pohon sekitar tidak ikut pass bayangan (bayangan tajuk tetap ada) */
-      for (const c of chunks) if (c.lod === 0 && !c.bush) c.meshes[0].castShadow = !lowDetail.v;
+      for (const c of near) if (!c.bush) c.sets[0].bark.castShadow = !lowDetail.v; lx = 1e9;
       grass.geo.instanceCount = q === 'hemat' ? 8000 : 34000;
     },
-    update(P, T, dt) {
+    update(P, T, dt, yaw, hfov) {
       windU.uTime.value = T;
       grass.u.uPlayer.value.set(P.x, P.y, P.z);
-      const cull = lowDetail.v ? 60 : 130, lodD = lowDetail.v ? 17 : 42, thin = lowDetail.v ? 0.45 : 1;
-      for (const c of chunks) {
-        const d = Math.hypot(P.x - c.cx, P.z - c.cz) - c.half;
-        let vis;
-        if (c.bush) vis = d < cull * 0.38; else if (c.lod === 0) vis = d < lodD; else vis = d >= lodD && d < cull;
-        for (const m of c.meshes) { m.visible = vis; if (vis) m.count = Math.max(1, Math.ceil(c.n * (c.bush ? 1 : thin))); }
-      }
+      const lo = lowDetail.v; yaw = yaw || 0;
+      if (Math.hypot(P.x - lx, P.z - lz) < 0.8 && Math.abs(Math.atan2(Math.sin(yaw - lyaw), Math.cos(yaw - lyaw))) < 0.12) return;
+      lx = P.x; lz = P.z; lyaw = yaw;
+      const D = lo ? [13, 30] : [34, 80], bD = lo ? [15] : [40], fx = -Math.sin(yaw), fz = -Math.cos(yaw), cv = Math.cos(Math.min(3.1, (hfov || 1.6) / 2 + 0.3));
+      IU.uPl.value.set(P.x, P.z); IU.uRange.value.set(D[1], 460); BU.uRange.value.set(bD[0], lo ? 75 : 130);
+      for (const c of near) c.fill(P.x, P.z, c.bush ? bD : D, fx, fz, cv);
     },
   };
 }

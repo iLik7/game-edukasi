@@ -61,6 +61,8 @@ import { buildHibiscusBush, buildFlowerDissect } from './flower.js';
 import { createAudio } from './audio.js';
 import { createNav, CATS } from './nav.js';
 import { biomeAt, dominant, coastR } from './world.js';
+import { simplifierReady } from './skin.js';
+import { createBehavior, PERILAKU } from './behavior.js';
 import { createSplash } from './splash.js';
 
 (async function(){
@@ -90,8 +92,8 @@ const foundCount=function(){return Object.keys(S.found).filter(function(k){retur
 const isTouch=('ontouchstart' in window)||(navigator.maxTouchPoints>0)||window.matchMedia('(pointer:coarse)').matches;
 const DEBUG=/[?&]debug/.test(location.search);
 /* ---------------- state ---------------- */
-const S={xp:0,found:{},trees:{},qdone:{},mission:false};
-try{const j=localStorage.getItem(KEY);if(j){const o=JSON.parse(j);if(o&&typeof o==='object'){S.xp=o.xp|0;S.found=o.found||{};S.trees=o.trees||{};S.qdone=o.qdone||{};S.mission=!!o.mission}}}catch(e){}
+const S={xp:0,found:{},trees:{},qdone:{},beh:{},mission:false};
+try{const j=localStorage.getItem(KEY);if(j){const o=JSON.parse(j);if(o&&typeof o==='object'){S.xp=o.xp|0;S.found=o.found||{};S.trees=o.trees||{};S.qdone=o.qdone||{};S.beh=o.beh||{};S.mission=!!o.mission}}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 let toastT=0;
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){el.classList.remove('on')},2400)}
@@ -143,6 +145,7 @@ const tick=function(){return new Promise(function(r){setTimeout(r,0)})};
 
 /* ================= WORLD ================= */
 setPaths(TREES.concat(MO.map(function(a){return a.data.specimen})));
+await simplifierReady;
 const world=new THREE.Scene();
 const wcam=new THREE.PerspectiveCamera(66,1,0.15,1200);wcam.rotation.order='YXZ';
 const sky=createSky(world,renderer);
@@ -186,7 +189,7 @@ function collide(p){
 }
 
 const FARM_CLR=[{x:288,z:40,r:8},{x:COOP.x,z:COOP.z,r:7},{x:287,z:-62,r:3},{x:300,z:-45,r:4},{x:250,z:12,r:2},{x:280,z:2,r:2.5},{x:252,z:-40,r:4},{x:302,z:22,r:5}];
-const veg=await buildVegetation({scene:world,heroes:TREES,grassClear:[{x:288,z:40,r:7.2},{x:COOP.x,z:COOP.z,r:1.7},{x:287,z:-62,r:2.1},{x:300,z:-45,r:3.2},{x:250,z:12,r:1},{x:252,z:-40,r:3.6},{x:302,z:22,r:4.6},{x:270,z:43,r:1.3}],clear:[...FARM_CLR,PADDOCK,{x:4,z:-3,r:2.5},{x:-12,z:-16,r:3.5},{x:20,z:-2,r:4},{x:-18.5,z:29.5,r:2.5},{x:-27,z:14.5,r:7},{x:13,z:-8,r:2.5},{x:-250,z:20,r:12},{x:-290,z:45,r:9},{x:-220,z:-15,r:9},{x:-262,z:34,r:4},{x:-238,z:40,r:4},{x:-15,z:-215,r:24},{x:22,z:-242,r:10},{x:8,z:-198,r:4},{x:0,z:-345,r:14}].concat(MO.map(function(a){const H=a.data.specimen;return {x:H.x,z:H.z,r:5}}),[{x:-18,z:38,r:5}]),addObs:addObs,quality:quality,progress:function(f,t){loadProgress(0.1+f*0.6,t)}});
+const veg=await buildVegetation({scene:world,heroes:TREES,grassClear:[{x:288,z:40,r:7.2},{x:COOP.x,z:COOP.z,r:1.7},{x:287,z:-62,r:2.1},{x:300,z:-45,r:3.2},{x:250,z:12,r:1},{x:252,z:-40,r:3.6},{x:302,z:22,r:4.6},{x:270,z:43,r:1.3}],clear:[...FARM_CLR,PADDOCK,{x:4,z:-3,r:2.5},{x:-12,z:-16,r:3.5},{x:20,z:-2,r:4},{x:-18.5,z:29.5,r:2.5},{x:-27,z:14.5,r:7},{x:13,z:-8,r:2.5},{x:-250,z:20,r:12},{x:-290,z:45,r:9},{x:-220,z:-15,r:9},{x:-262,z:34,r:4},{x:-238,z:40,r:4},{x:-15,z:-215,r:24},{x:22,z:-242,r:10},{x:8,z:-198,r:4},{x:0,z:-345,r:14}].concat(MO.map(function(a){const H=a.data.specimen;return {x:H.x,z:H.z,r:5}}),[{x:-18,z:38,r:5}]),renderer:renderer,addObs:addObs,quality:quality,progress:function(f,t){loadProgress(0.1+f*0.6,t)}});
 const heroObjs=veg.heroObjs,heroHits=veg.heroHits;
 function penOf(id){return id==='sapi'||id==='kambing'||id==='domba'?PADDOCK:id==='ayam'?COOP:null}
 /* hewan di dunia: dijadwalkan setelah pohon supaya tag, prompt, dan klik memakai jalur yang sama */
@@ -294,6 +297,19 @@ P.y=heightAt(P.x,P.z);
 const cam={yaw:0,pitch:-0.04,fov:66};
 let zoomT=1,zoomC=1;
 function zoomBy(f){zoomT=clamp(zoomT*f,0.3,1.15)}
+/* perilaku hewan: mengendap, lari, menukik, mengikuti induk */
+let spdNow=0;
+const beh=createBehavior({scene:world,AN:AN,heightAt:heightAt,WATER:WATER,blocked:blocked,
+  splashAt:function(x,z,d){splash.splash(x,z,16,0.7);water.ripple(x,z,0.8);if(d<25)audio.splash(0,Math.max(0.15,1-d/25))},
+  onSee:function(id,an){
+    if(S.beh[id]||mode!=='world'||modalOpen())return;
+    const dx=an.x-P.x,dz=an.z-P.z,d=Math.hypot(dx,dz);if(d>(id==='elang'?55:id==='buru'||id==='kawanan'?48:26))return;
+    if(d>2&&(dx*-Math.sin(cam.yaw)+dz*-Math.cos(cam.yaw))/d<0.6)return; /* harus benar-benar terlihat di layar */
+    const b=PERILAKU.find(function(q){return q.id===id});S.beh[id]=1;award(15,'perilaku teramati');behCard(b)}});
+let behT=0;
+function behCard(b){const el=$('#beh');el.innerHTML='<small>Perilaku: '+b.who+'</small><b>'+b.name+'</b><p>'+b.text+'</p>';el.classList.add('on');document.body.classList.add('behon');clearTimeout(behT);behT=setTimeout(behOff,11000)}
+function behOff(){$('#beh').classList.remove('on');document.body.classList.remove('behon')}
+$('#beh').addEventListener('click',behOff);
 /* suara */
 const audio=createAudio(),SKEY='hutan-ilmu-snd';
 try{if(localStorage.getItem(SKEY)==='0')audio.setEnabled(false)}catch(e){}
@@ -321,10 +337,14 @@ function wxOpen(v){const p=$('#wx'),c=$('#clock');if(v===undefined)v=p.hidden;p.
 $('#clock').addEventListener('click',function(e){e.stopPropagation();wxOpen()});
 try{new ResizeObserver(function(){layoutHud()}).observe($('#profile'))}catch(e){}
 $('#wx').addEventListener('click',function(e){e.stopPropagation();const t=e.target.closest('button');if(!t)return;
-  if(t.dataset.t){tGoal=+t.dataset.t;audio.whoosh(false)}else if(t.dataset.w){setSky(t.dataset.w)}else if(t.id==='wxPause'){wxPaused=!wxPaused;wxRender();wxSave()}});
+  if(t.dataset.t){tGoal=+t.dataset.t;audio.whoosh(false)}else if(t.dataset.w){setSky(t.dataset.w)}else if(t.id==='fpsTog'){fpsOn=!fpsOn;try{localStorage.setItem('hi-fps',fpsOn?'1':'0')}catch(e){}fpsUi()}else if(t.id==='wxPause'){wxPaused=!wxPaused;wxRender();wxSave()}});
 try{const o=JSON.parse(localStorage.getItem('hi-wx')||'null');if(o){wxPaused=!!o.p;setSky(o.w,true)}else wxRender()}catch(e){wxRender()}
 document.addEventListener('pointerdown',function(e){if(!$('#wx').hidden&&!e.target.closest('#wx')&&!e.target.closest('#clock'))wxOpen(false)});
 
+/* penghitung FPS (panel waktu & cuaca) */
+let fpsOn=false,fpsA=0,fpsN=0,fpsMax=0;try{fpsOn=localStorage.getItem('hi-fps')==='1'}catch(e){}
+function fpsUi(){$('#fps').hidden=!fpsOn;$('#fpsTog').setAttribute('aria-pressed',fpsOn?'true':'false');$('#fpsTog').textContent=fpsOn?'Sembunyikan FPS':'Tampilkan FPS'}fpsUi();
+function fpsTick(ms){if(!fpsOn||ms<=0)return;fpsA+=ms;fpsN++;fpsMax=Math.max(fpsMax,ms);if(fpsA>=1000){$('#fps').textContent=Math.round(fpsN*1000/fpsA)+' FPS · terberat '+Math.round(fpsMax)+' ms · resolusi '+Math.round(pixelRatio()*100)+'%';fpsA=0;fpsN=0;fpsMax=0}}
 function setClock(){
   const hrs=(tDay*24)%24,hh=Math.floor(hrs),mm=Math.floor((hrs-hh)*60);
   $('#clockTxt').textContent=(hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm;
@@ -524,7 +544,7 @@ function openJournal(){
   }).join('');
   const leg=CATS.map(function(c){return '<span><i style="background:'+c.col+'"></i>'+c.name+'</span>'}).join('');
   openModal('<div class="head"><div><h2>Jurnal dan peta</h2><p style="color:var(--muted);font-size:14px">'+nv+'/'+HEROES.length+' objek dibedah, '+nl+'/'+TLAYERS.length+' lapisan batang</p></div><button class="x" type="button" data-close aria-label="Tutup">&times;</button></div>'+
-    '<div class="mapbox"><div class="mtabs"><button type="button" class="on" data-mv="hub">Hutan Ilmu</button><button type="button" data-mv="pulau">Seluruh pulau</button></div><canvas id="bigMap" width="720" height="720" aria-label="Peta Hutan Ilmu"></canvas><div class="legend">'+leg+'<span><i class="hollow"></i>Belum dibedah</span></div><p class="mhint">Ketuk titik di peta atau tombol Arahkan untuk memasang penunjuk arah.</p></div>'+groups+'<h3>Lapisan batang</h3><div class="grid">'+lay+'</div>');
+    '<div class="mapbox"><div class="mtabs"><button type="button" class="on" data-mv="hub">Hutan Ilmu</button><button type="button" data-mv="pulau">Seluruh pulau</button></div><canvas id="bigMap" width="720" height="720" aria-label="Peta Hutan Ilmu"></canvas><div class="legend">'+leg+'<span><i class="hollow"></i>Belum dibedah</span></div><p class="mhint">Ketuk titik di peta atau tombol Arahkan untuk memasang penunjuk arah.</p></div>'+groups+'<h3>Perilaku hewan <small>'+PERILAKU.filter(function(b){return S.beh[b.id]}).length+'/'+PERILAKU.length+'</small></h3><div class="grid">'+PERILAKU.map(function(b){return S.beh[b.id]?'<div class="jc"><b><i style="background:#ffb84d"></i>'+b.name+CHECK+'</b><em>'+b.who+'</em><p>'+b.text+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>???</b><em>'+b.who+'</em><p>'+b.hint+'</p></div>'}).join('')+'</div><h3>Lapisan batang</h3><div class="grid">'+lay+'</div>');
   nav.bigMap($('#bigMap'),P,cam.yaw,'hub');
   $('#sheet').querySelectorAll('[data-mv]').forEach(function(b){b.addEventListener('click',function(){$('#sheet').querySelectorAll('[data-mv]').forEach(function(x){x.classList.toggle('on',x===b)});nav.bigMap($('#bigMap'),P,cam.yaw,b.dataset.mv)})});
   $('#sheet').querySelectorAll('[data-go]').forEach(function(b){b.addEventListener('click',function(){pickTarget(+b.dataset.go)})});
@@ -785,9 +805,10 @@ function updWorld(dt){
   camFxApply(dt);
 
   /* markers, tags, prompt */
+  spdNow=speedNow;beh.update(dt,T,P,P.under?0:speedNow);
   AN.forEach(function(a){
     /* hewan kecil disembunyikan dari jauh supaya draw call di HP tetap rendah */
-    const vis=a.spec.worldScale<0.12?(quality==='hemat'?22:34):(quality==='hemat'?45:70);
+    const vis=a.spec.worldScale<0.12?(quality==='hemat'?22:34):(quality==='hemat'?70:110);
     const w=a.w,dw=Math.hypot(w.x-P.x,w.z-P.z);w.group.visible=dw<vis;
     /* hewan jauh: animasi & jalan cukup dihitung jarang */
     if(dw<vis*1.3){w.update(dt+(w._acc||0),T,P);w._acc=0}else{w._acc=(w._acc||0)+dt;if(w._acc>0.5){w.update(Math.min(w._acc,0.5),T,P);w._acc=0}}
@@ -858,7 +879,7 @@ sky.update(tDay,T,0.016,{x:P.x,y:P.y+1.6,z:P.z});setClock();
 $('#loading').classList.add('done');
 setTimeout(function(){$('#loading').style.display='none'},700);
 
-if(DEBUG)window.__hi={ids:function(){return HEROES.map(function(h){return h.id})},oasis:function(){return desert.oasis},sky:sky,setSky:setSky,setT:function(v){tDay=v},enter:function(i){doEnter(i)},enterFx:enterDissect,exit:exitDissect,select:select,P:P,cam:cam,startQuiz:startQuiz,openJournal:openJournal,renderer:renderer,world:world,veg:veg,sky:sky,applyQuality:applyQuality,setTime:function(t){tDay=t},look:function(i,d){const H=HEROES[i];d=d||11;const L=Math.hypot(H.x,H.z-2)||1;P.x=H.x+(0-H.x)/L*d;P.z=H.z+(2-H.z)/L*d;P.y=heightAt(P.x,P.z);cam.yaw=Math.atan2(P.x-H.x,P.z-H.z);cam.pitch=0.22},getMode:function(){return mode},nav:nav,h:heightAt,terrain:terrain,wcam:wcam,THREE:THREE,fx:function(){return [camFx&&camFx.t,camFx&&camFx.dir,dIntro&&dIntro.t]},ds:function(){return dState},fishW:fishW};
+if(DEBUG)window.__hi={beh:beh,S:S,hero:function(i){const H=HEROES[i],o=heroObjs[i],a=AN.find(function(q){return q.hi===i});return {x:H.x,z:H.z,y:o.y,t:H.top,d:a?a.spec.hitR*2.6+0.6:9}},AN:AN,ids:function(){return HEROES.map(function(h){return h.id})},oasis:function(){return desert.oasis},sky:sky,setSky:setSky,setT:function(v){tDay=v},enter:function(i){doEnter(i)},enterFx:enterDissect,exit:exitDissect,select:select,P:P,cam:cam,startQuiz:startQuiz,openJournal:openJournal,renderer:renderer,world:world,veg:veg,sky:sky,applyQuality:applyQuality,setTime:function(t){tDay=t},look:function(i,d){const H=HEROES[i];d=d||11;const L=Math.hypot(H.x,H.z-2)||1;P.x=H.x+(0-H.x)/L*d;P.z=H.z+(2-H.z)/L*d;P.y=heightAt(P.x,P.z);cam.yaw=Math.atan2(P.x-H.x,P.z-H.z);cam.pitch=0.22},getMode:function(){return mode},nav:nav,h:heightAt,terrain:terrain,wcam:wcam,THREE:THREE,fx:function(){return [camFx&&camFx.t,camFx&&camFx.dir,dIntro&&dIntro.t]},ds:function(){return dState},fishW:fishW};
 
 let last=performance.now(),paused=false,edgeT=-99;
 /* suasana bioma: kabut, rona langit, dan nama wilayah saat berpindah */
@@ -880,7 +901,7 @@ function step(dt){
     sky.update(tDay,T,dt,{x:P.x,y:P.y+1.6,z:P.z},P.under);setClock();
     /* bidang jauh kamera mengikuti kabut: yang sudah tertutup kabut >99% tidak digambar sama sekali */
     {const fd=world.fog.density,fr=clamp(2.3/Math.max(fd,1e-4),110,quality==='hemat'?380:520);if(Math.abs(fr-wcam.far)>wcam.far*0.03){wcam.far=fr;wcam.updateProjectionMatrix();sky.skyK=Math.min(1,fr*0.92/900)}}
-    terrain.update(P);coastDeco.update(P);farm.update(P,T);rain.update(P);mtn.update(P);{const nt=1-sky.day;farmLife.update(P,T,dt);jungle.update(P,T,dt,nt);desert.update(P,T,dt);alpine.update(P,T,dt);coastLife.update(P,T);critters.update(P,T,dt);capungA.update(P,T,dt);capungB.update(P,T,dt);rainFx.update({x:P.x,y:P.y+1.6,z:P.z},T,sky.wx.rain*(1-smooth(84,98,P.y)),P.under)}updBiome(dt);veg.update(P,T,dt);water.update(T,P);if(bush)bush.update(T);river.update(T);nav.update(dt,P,cam.yaw,T);
+    terrain.update(P);coastDeco.update(P);farm.update(P,T);rain.update(P);mtn.update(P);{const nt=1-sky.day;farmLife.update(P,T,dt);jungle.update(P,T,dt,nt);desert.update(P,T,dt);alpine.update(P,T,dt);coastLife.update(P,T);critters.update(P,T,dt);capungA.update(P,T,dt);capungB.update(P,T,dt);rainFx.update({x:P.x,y:P.y+1.6,z:P.z},T,sky.wx.rain*(1-smooth(84,98,P.y)),P.under)}updBiome(dt);veg.update(P,T,dt,cam.yaw,2*Math.atan(Math.tan(wcam.fov*Math.PI/360)*wcam.aspect));water.update(T,P);if(bush)bush.update(T);river.update(T);nav.update(dt,P,cam.yaw,T);
     {const rd=riverInfo(P.x,P.z).d;const nb=function(x,z,r){return Math.pow(clamp(1-Math.hypot(P.x-x,P.z-z)/r,0,1),1.5)};audio.update(dt,{day:sky.day,world:true,under:P.under,river:Math.pow(clamp(1-rd/28,0,1),2),buzz:nb(BUNGA.specimen.x,BUNGA.specimen.z,9),shore:nb(BAKAU.specimen.x,BAKAU.specimen.z,16),log:nb(JAMUR.specimen.x,JAMUR.specimen.z,10),bio:bioW,rain:sky.wx.rain,surf:clamp(1-Math.abs(Math.hypot(P.x,P.z)-coastR(P.x,P.z))/60,0,1)})}
     /* Hemat: peta bayangan dirender ulang tiap 3 frame (matahari & kamera bayangan bergerak lambat) */
     shTick++;renderer.shadowMap.needsUpdate=quality==='tinggi'||shTick%3===0||!!camFx;
@@ -915,6 +936,7 @@ function perfWatch(dt){
   if(perfAcc>=4){autoDone=true;if(perfAcc/perfN>0.034){applyQuality('hemat');toast('Grafik diturunkan ke Hemat agar tetap lancar. Ganti lewat tombol Grafik.')}}
 }
 function frame(now){
+  fpsTick(now-last);
   const dt=Math.max(0,Math.min(0.05,(now-last)/1000));last=now;
   if(!paused){step(dt);perfWatch(dt)}
   requestAnimationFrame(frame);

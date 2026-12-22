@@ -19,6 +19,19 @@ function riceTuft(r, h = 0.9, panicle = 0) {
   return mergeGeometries(g.map((x) => x.index ? x.toNonIndexed() : x));
 }
 
+/* versi dunia: helai pipih (6 segitiga per helai), jauh lebih ringan daripada tabung di adegan bedah */
+function riceLite(r, h, ripe) {
+  const pos = [], nr = [], idx = [];
+  const blade = (a, lean, L, w, y0 = 0, droop = 0) => {
+    const dx = Math.cos(a), dz = Math.sin(a), k = pos.length / 3, S = 3;
+    for (let i = 0; i <= S; i++) { const t = i / S, ww = w * (1 - t * 0.85), o = lean * t * t * L, y = y0 + L * (t - droop * t * t * t); pos.push(dx * o - dz * ww, y, dz * o + dx * ww, dx * o + dz * ww, y, dz * o - dx * ww); nr.push(dx * 0.4, 0.9, dz * 0.4, dx * 0.4, 0.9, dz * 0.4); }
+    for (let i = 0; i < S; i++) { const q = k + i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+  };
+  for (let k = 0; k < 7; k++) blade(r() * TAU, 0.25 + r() * 0.35, h * (0.7 + r() * 0.4), 0.016);
+  if (ripe) for (let k = 0; k < 4; k++) blade(r() * TAU, 0.7, h * 0.55, 0.03, h * 0.7, 0.75);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nr, 3)); g.setIndex(idx); return g;
+}
+
 /* ================= DUNIA ================= */
 export function buildFarm(scene, heightAt, spots) {
   const r = rng(77), groups = [];
@@ -29,7 +42,7 @@ export function buildFarm(scene, heightAt, spots) {
   const waterM = new THREE.MeshStandardMaterial({ color: C(0.35, 0.5, 0.48), roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.72, envMapIntensity: 1.4 });
   const greenM = new THREE.MeshStandardMaterial({ color: C(0.36, 0.62, 0.22), roughness: 0.6, side: THREE.DoubleSide });
   const goldM = new THREE.MeshStandardMaterial({ color: C(0.82, 0.68, 0.28), roughness: 0.7, side: THREE.DoubleSide });
-  const tuftG = riceTuft(rng(3), 0.85), tuftR = riceTuft(rng(4), 0.95, 1);
+  const tuftG = riceLite(rng(3), 0.85), tuftR = riceLite(rng(4), 0.95, 1), rice = [];
   const muds = [], bunds = [], waters = [], plots = [];
   const { x0, z0, nx, nz, w, d } = spots.sawah;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -43,12 +56,13 @@ export function buildFarm(scene, heightAt, spots) {
   }
   const mud = new THREE.Mesh(mergeGeometries(muds), mudM), bund = new THREE.Mesh(mergeGeometries(bunds), bundM), water = new THREE.Mesh(mergeGeometries(waters), waterM);
   mud.receiveShadow = bund.receiveShadow = water.receiveShadow = true; water.userData.noAO = true; G.add(mud, bund, water);
-  { const n0 = plots.filter((p) => !p.ripe).length, n1 = plots.length - n0, per = Math.floor(w / 0.55) * Math.floor(d / 0.55);
-    const imG = new THREE.InstancedMesh(tuftG, greenM, n0 * per), imR = new THREE.InstancedMesh(tuftR, goldM, n1 * per), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(); let a = 0, b = 0;
-    for (const p of plots) for (let ix = 0; ix < Math.floor(w / 0.55); ix++) for (let iz = 0; iz < Math.floor(d / 0.55); iz++) {
-      q.setFromAxisAngle(V(0, 1, 0), r() * TAU); s.setScalar(0.8 + r() * 0.4); m4.compose(V(p.cx - w / 2 + 0.4 + ix * 0.55 + (r() - 0.5) * 0.1, p.y, p.cz - d / 2 + 0.4 + iz * 0.55 + (r() - 0.5) * 0.1), q, s);
-      if (p.ripe) imR.setMatrixAt(b++, m4); else imG.setMatrixAt(a++, m4); }
-    imG.count = a; imR.count = b; imG.castShadow = imR.castShadow = false; imG.userData.noAO = imR.userData.noAO = true; G.add(imG, imR); }
+  /* satu mesh per petak: petak di luar pandangan tidak digambar, petak jauh digambar lebih jarang (urutan diacak) */
+  { const NX = Math.floor(w / 0.55), NZ = Math.floor(d / 0.55), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+    for (const p of plots) { const im = new THREE.InstancedMesh(p.ripe ? tuftR : tuftG, p.ripe ? goldM : greenM, NX * NZ), L = [];
+      for (let ix = 0; ix < NX; ix++) for (let iz = 0; iz < NZ; iz++) L.push([ix, iz]);
+      for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; }
+      L.forEach(([ix, iz], i) => { q.setFromAxisAngle(V(0, 1, 0), r() * TAU); s.setScalar(0.8 + r() * 0.4); im.setMatrixAt(i, m4.compose(V(p.cx - w / 2 + 0.4 + ix * 0.55 + (r() - 0.5) * 0.1, p.y, p.cz - d / 2 + 0.4 + iz * 0.55 + (r() - 0.5) * 0.1), q, s)); });
+      im.castShadow = false; im.receiveShadow = true; im.userData.noAO = true; im.computeBoundingSphere(); G.add(im); rice.push({ im, p, n: L.length }); } }
   /* kandang sederhana */
   { const [bx, bz] = spots.kandang, y = heightAt(bx, bz), wood = new THREE.MeshStandardMaterial({ color: C(0.5, 0.36, 0.22), roughness: 0.9 }), roof = new THREE.MeshStandardMaterial({ color: C(0.55, 0.25, 0.18), roughness: 0.8 });
     const g = new THREE.Group(); g.position.set(bx, y, bz); G.add(g);
@@ -72,7 +86,7 @@ export function buildFarm(scene, heightAt, spots) {
     const bam = new THREE.MeshStandardMaterial({ color: C(0.7, 0.6, 0.35), roughness: 0.8 }), slats = [];
     for (let k = 0; k < 4; k++) for (let q = 0; q < 4; q++) { const a = k * Math.PI / 2; slats.push(new THREE.BoxGeometry(2.2, 0.12, 0.08).translate(0, 0.2 + q * 0.28, 1.1).rotateY(a)); }
     g.add(new THREE.Mesh(mergeGeometries(slats), bam), Object.assign(new THREE.Mesh(ellG([1.05, 0.7, 1.05], [0, 0.5, 0], 16), new THREE.MeshStandardMaterial({ color: C(0.3, 0.22, 0.14), roughness: 1 })), { castShadow: true })); }
-  return { update(P, T) { const [hx, hz] = spots.lebah; if (Math.hypot(P.x - hx, P.z - hz) < 60) bees.forEach((b, i) => { const a = T * (0.8 + i * 0.13) + i, rr = 0.8 + (i % 4) * 0.8; b.position.set(Math.cos(a) * rr, 0.9 + Math.sin(T * 2 + i) * 0.4, Math.sin(a * 1.3) * rr); }); G.visible = Math.hypot(P.x - spots.center[0], P.z - spots.center[1]) < 260; } };
+  return { update(P, T) { for (const q of rice) { const e = Math.hypot(P.x - q.p.cx, P.z - q.p.cz); q.im.count = Math.ceil(q.n * (e < 30 ? 1 : e < 60 ? 0.6 : 0.35)); } const [hx, hz] = spots.lebah; if (Math.hypot(P.x - hx, P.z - hz) < 60) bees.forEach((b, i) => { const a = T * (0.8 + i * 0.13) + i, rr = 0.8 + (i % 4) * 0.8; b.position.set(Math.cos(a) * rr, 0.9 + Math.sin(T * 2 + i) * 0.4, Math.sin(a * 1.3) * rr); }); G.visible = Math.hypot(P.x - spots.center[0], P.z - spots.center[1]) < 260; } };
 }
 
 /* ================= BEDAH: TANAMAN PADI ================= */

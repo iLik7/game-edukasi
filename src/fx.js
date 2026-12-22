@@ -21,7 +21,7 @@ export function createFX(renderer, scene, camera, opts = {}) {
   const ov = gtao._overrideVisibility.bind(gtao);
   gtao._overrideVisibility = function () {
     ov();
-    scene.traverse((o) => { if (o.userData && o.userData.noAO && o.visible) { o.visible = false; gtao._visibilityCache.push(o); } });
+    scene.traverse((o) => { if (o.visible && ((o.userData && o.userData.noAO) || o.isSprite || o.isPoints || o.isLine)) { o.visible = false; gtao._visibilityCache.push(o); } });
   };
   composer.addPass(gtao);
 
