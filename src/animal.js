@@ -157,7 +157,7 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
   an.update = (dt, T, P) => {
     if (dt <= 0) return;
     const dxp = P.x - an.x, dzp = P.z - an.z, dp = Math.hypot(dxp, dzp);
-    if (far) { const f = dp > lodD * (far.visible ? 0.92 : 1); if (f !== far.visible) { far.visible = f; A.root.visible = !f; } }
+    if (far) { const f = dp > (rigged && G0.amp > 0.05 || an.cmd ? Math.max(lodD, S > 0.12 ? 60 : 30) : lodD) * (far.visible ? 0.92 : 1);   /* yang sedang bergerak tetap beranimasi sampai 60 m */ if (f !== far.visible) { far.visible = f; A.root.visible = !f; } }
     if (tiny.length) { const v = dp < 9 + S * 30; if (v !== tiny[0].visible) for (const o of tiny) o.visible = v; }
     let speed = 0; const cmd = an.cmd;
     if (cmd) {
@@ -233,6 +233,7 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
     if (W.fly) { /* menukik/menanjak dan miring saat berbelok */
       const vy = clamp((lift - altPrev) / dt, -9, 9); altPrev = lift; climb += (vy - climb) * Math.min(1, dt * 6); bank += (clamp(turn * 0.35, -0.9, 0.9) - bank) * Math.min(1, dt * 4);
       if (W.perch) { wrap.rotation.z = Math.atan2(climb, Math.max(2, speed + 1)) * 0.85 * flA; A.root.rotation.x = -bank * flA; } else wrap.rotation.z = Math.sin(T * 2.3 + seed) * 0.15 * flA; }
+    if (rigged && far && far.visible) G0.amp += ((speed > 0.03 ? 1 : 0) - G0.amp) * Math.min(1, dt * 5);
     if (rigged && !(far && far.visible)) {
       /* menoleh: ke pemain bila dekat, selain itu melirik sekitar */
       lookT -= dt; if (lookT <= 0) { lookT = 1.5 + r() * 4; lookY = r() < 0.4 ? 0 : (r() - 0.5) * 1.3; }
