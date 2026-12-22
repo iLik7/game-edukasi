@@ -57,7 +57,7 @@ export function hairTexture(base, draw, seed = 11, repeat = [2, 2], hair = 5200)
   }, repeat);
 }
 export function furMat(map, sheen = [1, 0.85, 0.62], rough = 0.95) {
-  return new THREE.MeshPhysicalMaterial({ map, bumpMap: map, bumpScale: 0.6, roughness: rough, metalness: 0, sheen: 1, sheenRoughness: 0.55, sheenColor: new THREE.Color(sheen[0], sheen[1], sheen[2]) });
+  return new THREE.MeshPhysicalMaterial({ map, bumpMap: map, bumpScale: 0.6, roughness: rough, metalness: 0, sheen: 0.4, sheenRoughness: 0.55, sheenColor: new THREE.Color(sheen[0], sheen[1], sheen[2]) });
 }
 function muscleTexture() {
   return canvasTex(256, (x, N) => {

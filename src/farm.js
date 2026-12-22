@@ -69,7 +69,7 @@ export function buildFarm(scene, heightAt, spots) {
     const parts = []; for (const [px, pz] of [[-4, -3], [4, -3], [-4, 3], [4, 3], [0, -3], [0, 3]]) parts.push(new THREE.BoxGeometry(0.25, 3, 0.25).translate(px, 1.5, pz));
     parts.push(new THREE.BoxGeometry(8.3, 1.2, 0.12).translate(0, 0.6, -3), new THREE.BoxGeometry(0.12, 1.2, 6).translate(-4, 0.6, 0), new THREE.BoxGeometry(0.12, 1.2, 6).translate(4, 0.6, 0));
     const w = new THREE.Mesh(mergeGeometries(parts), wood); w.castShadow = true; g.add(w);
-    const rf = new THREE.Mesh(mergeGeometries([new THREE.BoxGeometry(9, 0.12, 4).rotateX(0.45).translate(0, 3.45, -1.75), new THREE.BoxGeometry(9, 0.12, 4).rotateX(-0.45).translate(0, 3.45, 1.75)]), roof); rf.castShadow = true; g.add(rf);
+    const rf = new THREE.Mesh(mergeGeometries([new THREE.BoxGeometry(9, 0.12, 4).rotateX(-0.45).translate(0, 3.45, -1.75), new THREE.BoxGeometry(9, 0.12, 4).rotateX(0.45).translate(0, 3.45, 1.75)]), roof); rf.castShadow = true; g.add(rf);
     const hay = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.1, 14).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: C(0.85, 0.72, 0.38), roughness: 1 })); hay.position.set(-2.4, 0.6, 1.5); hay.castShadow = true; g.add(hay, hay.clone().translateX(1.3)); }
   /* kotak lebah + lebah yang terbang */
   const bees = [];

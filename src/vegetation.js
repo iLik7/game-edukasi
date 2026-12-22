@@ -105,7 +105,7 @@ function tuftGeometry() {
   const NB = 9;
   for (let b = 0; b < NB; b++) {
     const a = b / NB * TAU + r() * 0.7, rr = 0.02 + r() * 0.09, cx = Math.cos(a) * rr, cz = Math.sin(a) * rr;
-    const h = 0.13 + r() * 0.26, w = 0.011 + r() * 0.010, lean = (r() - 0.5) * 0.22, face = r() * TAU;
+    const h = 0.1 + r() * 0.27, w = 0.007 + r() * 0.007, lean = (r() - 0.5) * 0.5, face = r() * TAU;
     const dx = Math.cos(face), dz = Math.sin(face), px = -dz, pz = dx, k = pos.length / 3;
     const P = (x, y, z, c) => { pos.push(x, y, z); col.push(c.r, c.g, c.b); nrm.push(0, 1, 0); };
     P(cx - px * w, 0, cz - pz * w, base); P(cx + px * w, 0, cz + pz * w, base);
@@ -281,7 +281,9 @@ export async function buildVegetation({ scene, heroes, clear = [], grassClear = 
       if (vi < 0) continue;
       if (riverInfo(x, z).d < 4) continue;
       const big = vi < 3 && B.hujan > 0.5 ? 1.25 : 1;
-      groups[vi].push({ x, y: h, z, s: (0.8 + ro() * 0.5) * big, r: ro(), c: ro(), n: 0 });
+      const sp = { x, y: h, z, s: (0.8 + ro() * 0.5) * big, r: ro(), c: ro(), n: 0 };
+      if (B.gurun > 0.3 || B.pantai > 0.1) continue; /* tidak ada pohon hutan di pasir */
+      groups[vi].push(sp);
       addObs(x, z, Math.max(0.28, Math.min(0.9, variants[vi].trunkR * 0.6)));
     }
   }
@@ -302,7 +304,7 @@ export async function buildVegetation({ scene, heroes, clear = [], grassClear = 
     if (riverInfo(x, z).d < 3.6) continue;
     bs[i % 3].push({ x, y: h, z, s: 0.7 + rb() * 0.7, r: rb(), c: rb() }); i++;
   }
-  { const ro = rng(654); for (let i = 0; i < 2600; i++) { const x = (ro() * 2 - 1) * ISLAND_R, z = (ro() * 2 - 1) * ISLAND_R; if (Math.hypot(x, z) < 125) continue; const B = biomeAt(x, z); if (ro() > B.hujan * 1.2 + B.gunung * 0.15) continue; const h = heightAt(x, z); if (h < WATER + 1 || h > 80) continue; bs[i % 3].push({ x, y: h, z, s: 0.9 + ro() * 0.9, r: ro(), c: ro() }); } }
+  { const ro = rng(654); for (let i = 0; i < 2600; i++) { const x = (ro() * 2 - 1) * ISLAND_R, z = (ro() * 2 - 1) * ISLAND_R; if (Math.hypot(x, z) < 125) continue; const B = biomeAt(x, z); if (ro() > B.hujan * 1.2 + B.gunung * 0.15) continue; const h = heightAt(x, z); if (h < WATER + 1 || h > 80) continue; const sp = { x, y: h, z, s: 0.9 + ro() * 0.9, r: ro(), c: ro() }; if (B.gurun < 0.3 && B.pantai < 0.1) bs[i % 3].push(sp); } }
   bushVars.forEach((v, i) => { near.push(nearTrees(scene, [{ variant: v, cap: 90 }], bs[i], true)); impostorField(scene, bakeImpostor(renderer, v), v.scale, bs[i], chunkOf, BU); });
   await step('Menanam rumput…', 0.5);
 

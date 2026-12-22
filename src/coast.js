@@ -49,16 +49,28 @@ export function buildCoastDecor(scene, heightAt, WATER) {
       for (let i = 0; i < 26; i++) { const x = cx + (r() - 0.5) * 18, z = cz + (r() - 0.5) * 14, y = heightAt(x, z); if (y > WATER - 0.6) continue; const p = coralPiece(r, 0.6 + r() * 0.9); p.rotateY(r() * TAU); p.translate(x, y - 0.05, z); G.push(p); }
       if (G.length) g.add(new THREE.Mesh(mergeGeometries(G), cm)); } }
   /* kaktus dan batu di gurun */
-  { const cm = new THREE.MeshStandardMaterial({ color: C(0.32, 0.5, 0.26), roughness: 0.6 }), rm = new THREE.MeshStandardMaterial({ color: C(0.66, 0.5, 0.36), roughness: 0.95, flatShading: true });
+  { const cm = new THREE.MeshStandardMaterial({ color: C(0.36, 0.5, 0.3), roughness: 0.75, vertexColors: true }), rm = new THREE.MeshStandardMaterial({ color: C(0.66, 0.5, 0.36), roughness: 0.95, flatShading: true });
     for (let gx = -40; gx < 560; gx += 70) for (let gz = 40; gz < 560; gz += 70) {
       const B = biomeAt(gx, gz); if (B.gurun < 0.5 || B.laut > 0.1 || B.pantai > 0.5) continue; const g = cluster(gx, gz), K = [], S = [];
       for (let i = 0; i < 6; i++) { const x = gx + (r() - 0.5) * 60, z = gz + (r() - 0.5) * 60, y = lowAt(x, z, 0.3) - 0.05, h = 1.5 + r() * 2.5;
-        K.push(new THREE.CylinderGeometry(0.22, 0.26, h, 10).translate(x, y + h / 2, z), ellG([0.22, 0.22, 0.22], [x, y + h, z], 10));
-        if (r() < 0.7) { const s = r() < 0.5 ? 1 : -1, ay = y + h * (0.35 + r() * 0.25), ah = 0.8 + r() * 0.8; K.push(tubeG([[x, ay, z], [x + s * 0.55, ay + 0.05, z], [x + s * 0.6, ay + ah, z]], 0.15, 10, 8), ellG([0.15, 0.15, 0.15], [x + s * 0.6, ay + ah, z], 8)); } }
+        K.push(...saguaro(r, x, y, z, h, 0.2 + h * 0.03)); }
       for (let i = 0; i < 5; i++) { const x = gx + (r() - 0.5) * 60, z = gz + (r() - 0.5) * 60, s = 0.5 + r() * 1.4; S.push(new THREE.DodecahedronGeometry(s, 0).scale(1, 0.6, 0.9).translate(x, lowAt(x, z, s * 0.9) + s * 0.12, z)); }
       const k = new THREE.Mesh(mergeGeometries(K), cm), s = new THREE.Mesh(mergeGeometries(S), rm); k.castShadow = s.castShadow = true; g.add(k, s);
     } }
   return { update(P) { for (const g of groups) g.visible = Math.hypot(P.x - g.userData.c.x, P.z - g.userData.c.z) < 210; } };
+}
+
+/* batang kaktus beralur: usuk terang, lekuk gelap, ujung membulat. Dipakai kaktus latar dan kaktus bedah di dunia */
+export function ribTube(pts, R, ribs = 10, seg = 12) {
+  const rad = ribs * 2, curve = new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), g = new THREE.TubeGeometry(curve, seg, 1, rad), p = g.attributes.position, col = new Float32Array(p.count * 3);
+  for (let i = 0; i <= seg; i++) { const t = i / seg, c = curve.getPointAt(t), e = clamp((t - 0.86) / 0.14, 0, 1), k = R * Math.max(0.02, Math.sqrt(1 - e * e)) * (0.9 + 0.12 * Math.sin(Math.min(1, t * 1.3) * Math.PI));
+    for (let j = 0; j <= rad; j++) { const q = i * (rad + 1) + j, up = j % 2 === 0, m = k * (up ? 1.06 : 0.84); p.setXYZ(q, c.x + (p.getX(q) - c.x) * m, c.y + (p.getY(q) - c.y) * m, c.z + (p.getZ(q) - c.z) * m); const b = up ? 1.25 : 0.62; col[q * 3] = b * (up ? 1.12 : 1); col[q * 3 + 1] = b; col[q * 3 + 2] = b * (up ? 1.05 : 0.95); } }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+}
+export function saguaro(r, x, y, z, h, R) {
+  const K = [ribTube([[x, y, z], [x + (r() - 0.5) * 0.08, y + h * 0.5, z], [x + (r() - 0.5) * 0.15, y + h, z]], R, 11, 14)], n = r() < 0.25 ? 0 : r() < 0.6 ? 1 : 2, a0 = r() * TAU;
+  for (let k = 0; k < n; k++) { const a = a0 + k * (2.4 + r()), ay = y + h * (0.32 + r() * 0.25), ah = h * (0.25 + r() * 0.25), q = R * 2.6, dx = Math.cos(a), dz = Math.sin(a); K.push(ribTube([[x + dx * R * 0.6, ay, z + dz * R * 0.6], [x + dx * q * 0.75, ay + 0.03, z + dz * q * 0.75], [x + dx * q, ay + R * 1.3, z + dz * q], [x + dx * q, ay + ah, z + dz * q]], R * 0.66, 8, 12)); }
+  return K;
 }
 
 /* ================= BEDAH: TERUMBU KARANG ================= */

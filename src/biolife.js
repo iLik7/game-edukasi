@@ -224,7 +224,7 @@ export function buildFarmLife(scene, H, o) {
     const t = new THREE.Mesh(at(bake(T), tx, tz, 0.5, -0.05, 1.2), solidMat(0.4)); t.castShadow = true; G.add(t); obs.push([tx, tz, 1.1]); }
   /* jemuran gabah di atas terpal */
   { const [x, z] = o.jemur, P = [paint(new THREE.PlaneGeometry(6, 4).rotateX(-Math.PI / 2).translate(0, 0.02, 0), C(0.15, 0.3, 0.6)), paint(new THREE.PlaneGeometry(5.4, 3.4, 8, 6).rotateX(-Math.PI / 2).translate(0, 0.05, 0), C(0.85, 0.7, 0.3))];
-    const g = P[1], p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.04 + 0.05 * Math.sin(p.getX(i) * 4) * Math.sin(p.getZ(i) * 3)); g.computeVertexNormals();
+    const g = P[1], p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.1 + 0.03 * Math.sin(p.getX(i) * 4) * Math.sin(p.getZ(i) * 3)); g.computeVertexNormals();
     P.push(paint(new THREE.BoxGeometry(0.06, 0.06, 1.2).rotateX(0.3).translate(2.6, 0.4, 1.4), C(0.5, 0.4, 0.25)), paint(new THREE.BoxGeometry(0.6, 0.05, 0.3).translate(2.6, 0.08, 0.85), C(0.5, 0.4, 0.25)));
     const y = lowAt(H, x, z, 3) + 0.02, mm = new THREE.Mesh(bake(P).rotateY(0.2).translate(x, y, z), solidMat(0.9)); mm.receiveShadow = true; G.add(mm); }
   /* kebun sayur: bedengan kubis dan tomat */

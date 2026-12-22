@@ -42,7 +42,7 @@ import { PADI, KERBAU, BEBEK, LEBAH, KOMPOS } from './objects/peternakan.js';
 import { buildFarm, buildRiceDissect, buildHiveDissect, buildCompostDissect } from './farm.js';
 import SP_UNTA from './species/unta.js';
 import { PENYU, UNTA, KARANG, GUMUK, KAKTUS } from './objects/pantaigurun.js';
-import { buildCoastDecor, buildReefDissect, buildDuneDissect, buildCactusDissect } from './coast.js';
+import { buildCoastDecor, ribTube, buildReefDissect, buildDuneDissect, buildCactusDissect } from './coast.js';
 import SP_KEPITING from './species/kepiting.js';
 import { BURUNG, KEPITING } from './objects/hewan3.js';
 import { AYAM, KUPU, KATAK } from './objects/hewan2.js';
@@ -264,7 +264,7 @@ ECO.forEach(function(a){
   else if(a.data.id==='cemara'){addObs(H.x,H.z,1.2)}
   else if(a.data.id==='iklim'){addObs(H.x,H.z,0.6)}
   else if(a.data.id==='tajuk'){[[-250,20],[-290,45],[-220,-15]].forEach(function(q){addObs(q[0],q[1],2.6)})}
-  else if(a.data.id==='kaktus'){const cm=new THREE.MeshStandardMaterial({color:new THREE.Color().setRGB(0.3,0.5,0.26,THREE.SRGBColorSpace),roughness:0.55});const k=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.5,4.2,14).translate(0,2.1,0),cm),t=new THREE.Mesh(new THREE.SphereGeometry(0.45,14,10).translate(0,4.2,0),cm),arm=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.3,1.6,12).translate(0.9,3.0,0),cm),arm2=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.3,0.6,10).rotateZ(Math.PI/2).translate(0.6,2.2,0),cm);[k,t,arm,arm2].forEach(function(m){m.castShadow=true;m.position.set(H.x,y-0.1,H.z);world.add(m)});addObs(H.x,H.z,0.7)}
+  else if(a.data.id==='kaktus'){const cm=new THREE.MeshStandardMaterial({color:new THREE.Color().setRGB(0.34,0.52,0.28,THREE.SRGBColorSpace),roughness:0.7,vertexColors:true});const k=new THREE.Mesh(mergeGeo([ribTube([[0,0,0],[0.03,2.2,0],[0,4.6,0]],0.46,12,18),ribTube([[0.3,2.1,0],[0.95,2.15,0],[1.2,2.7,0],[1.2,3.9,0]],0.28,9,14),ribTube([[-0.25,1.5,0.1],[-0.85,1.55,0.3],[-1.05,2.0,0.35],[-1.05,2.9,0.35]],0.24,9,14)]),cm);k.castShadow=true;k.position.set(H.x,y-0.1,H.z);world.add(k);addObs(H.x,H.z,0.7)}
   const mk=new THREE.Mesh(new THREE.OctahedronGeometry(0.2,0),new THREE.MeshStandardMaterial({color:0xffd35a,emissive:0xffa800,emissiveIntensity:2.2,roughness:0.3}));mk.position.set(H.x,0,H.z);mk.userData.noAO=true;world.add(mk);
   const rg=new THREE.RingGeometry(1.5,1.62,48,1);rg.rotateX(-Math.PI/2);
   const ry=Math.max(y,WATER)+0.05;
@@ -462,8 +462,28 @@ function renderInfo(){
   const L=LAYERS.find(function(x){return x.id===selected});
   el.innerHTML='<h2 style="color:'+L.ui+'">'+L.name+'</h2><p class="sci">'+L.sci+'</p><h3>Apa ini</h3><p>'+L.what+'</p><h3>Fungsi</h3><p>'+L.fn+'</p><h3>Tahukah kamu</h3><p>'+L.fact+'</p>'+(H.notes&&H.notes[L.id]?'<h3>Pada '+H.short+'</h3><p>'+H.notes[L.id]+'</p>':'');
 }
+/* narasi: suara bawaan perangkat (gratis, tanpa internet di banyak HP). Teks dibacakan per kalimat */
+let talk=0;const SY=window.speechSynthesis;if(SY)try{SY.getVoices()}catch(e){}
+function idVoice(){const v=SY?SY.getVoices():[];return v.find(function(q){return /^(id|in)([-_]|$)/i.test(q.lang)})||null}
+function talkUi(){$('#bTalk').setAttribute('aria-pressed',talk?'true':'false');$('#bTalk').querySelector('span').textContent=talk?'Berhenti':'Dengarkan'}
+function hush(){talk=0;if(SY)SY.cancel();talkUi()}
+function speak(){
+  if(talk){hush();return}
+  if(!SY){toast('Peramban ini belum mendukung suara.');return}
+  const v=idVoice();if(!v&&SY.getVoices().length){toast('Suara Bahasa Indonesia belum terpasang di perangkat ini.');return}
+  const parts=[];$('#info').querySelectorAll('h2,h3,p').forEach(function(e){(e.textContent.match(/[^.!?]+[.!?]*/g)||[]).forEach(function(q){if(q.trim())parts.push(q.trim())})});
+  const me=Date.now();talk=me;talkUi();SY.cancel();let i=0;
+  (function next(){if(talk!==me)return;if(i>=parts.length){hush();return}const u=new SpeechSynthesisUtterance(parts[i++]);u.lang='id-ID';if(v)u.voice=v;u.rate=0.96;u.onend=next;u.onerror=function(e){if(talk===me)hush()};SY.speak(u)})();
+}
+function shareUrl(){const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('objek',HEROES[curHero].id);return u.toString()}
+function share(){
+  const u=shareUrl(),H=HEROES[curHero];
+  if(navigator.share&&isTouch){navigator.share({title:'Pengetahuan Dunia: '+H.name,url:u}).catch(function(){});return}
+  const ok=function(){toast('Link '+H.name+' disalin')},no=function(){window.prompt('Salin link ini:',u)};
+  if(navigator.clipboard)navigator.clipboard.writeText(u).then(ok,no);else no();
+}
 function select(id){
-  selected=id;
+  hush();selected=id;
   if(id&&!S.found[fk(id)]){S.found[fk(id)]=1;award(20,isAnimal()?'bagian tubuh baru':'lapisan baru');checkMission()}
   if(isAnimal()&&id){const dd=D.depthFor?D.depthFor(id):{kulit:0,otot:0.32,rangka:0.68}[id];dState.depthT=dd!==undefined?dd:1;const sl=$('#depth');if(sl)sl.value=Math.round(dState.depthT*100);if(anOf(subject).flower)sunCaption()}
   renderChips();renderInfo();
@@ -494,6 +514,12 @@ function camFxApply(dt){
   $('#fade').style.opacity=camFx.dir>0?smooth(0.7,1,camFx.t/camFx.dur):1-smooth(0,0.35,camFx.t/camFx.dur);
   if(camFx.t>=camFx.dur){const f=camFx.done;camFx=null;if(f)f()}
 }
+/* jarak kamera bedah dihitung dari ukuran tubuh hewan dan ruang layar yang tidak tertutup panel */
+function fitAnimal(){
+  const b=new THREE.Box3();D.scene.updateMatrixWorld(true);layerMeshes.forEach(function(q){if(q.userData.layer==='kulit'){q.geometry.computeBoundingBox();b.union(q.geometry.boundingBox.clone().applyMatrix4(q.matrixWorld))}});
+  const t=D.spec.camTarget,hw=Math.max(b.max.x-t[0],t[0]-b.min.x,b.max.z*0.9),hh=Math.max(b.max.y-t[1],t[1]-b.min.y),w=window.innerWidth,h=window.innerHeight,wide=w>760,tn=Math.tan(19*Math.PI/180);
+  return Math.max(hw/(tn*(w/h)*(wide?clamp((w-520)/w,0.36,0.8):0.86)),hh/(tn*(wide?0.7:0.36)))+b.max.z*0.6;
+}
 function doEnter(i){
   fadeTo(function(){
     curHero=i;const H=HEROES[i];
@@ -508,7 +534,7 @@ function doEnter(i){
     else if(H.kind==='flower'){dState.pitch=0.35;dState.dist=window.innerWidth<760?20:11;dState.depthT=0;dState.depth=0;const b=$('#depth');if(b)b.value=0}
     else if(H.kind==='mono'){dState.pitch=0.55;dState.dist=window.innerWidth<760?24:14;dState.depthT=0;dState.depth=0;dState.sun=0.65;const a=$('#sun'),b=$('#depth');if(a)a.value=65;if(b)b.value=0}
     else if(isFish()){dState.pitch=0.25;dState.dist=window.innerWidth<760?35:13;dState.depthT=0;dState.depth=0;dState.sun=0.3;dState.gas=0.25;dState.vy=0;dState.fy=0;dState.hold=0;dState.counter=true;dState.buoyOk=!!S.found[fk('buoy')];const a=$('#sun'),b=$('#depth'),g=$('#gas'),c=$('#counter');if(a)a.value=30;if(b)b.value=0;if(g)g.value=25;if(c)c.checked=true}
-    else if(isAnimal()){dState.pitch=0.3;dState.dist=(D.spec&&D.spec.dist)?D.spec.dist[window.innerWidth<760?1:0]:window.innerWidth<760?(H.id==='sapi'?46:38):(H.id==='sapi'?21:16);dState.depthT=0;dState.depth=0;dState.sun=0.2;const a=$('#sun'),b=$('#depth');if(a)a.value=20;if(b)b.value=0}
+    else if(isAnimal()){dState.pitch=0.3;dState.dist=fitAnimal();dState.depthT=0;dState.depth=0;dState.sun=0.2;const a=$('#sun'),b=$('#depth');if(a)a.value=20;if(b)b.value=0}
     else{dState.pitch=0.5;dState.dist=window.innerWidth<760?19:14}
     if(!S.trees[H.id]){S.trees[H.id]=1;award(10,isAnimal()?H.short+' dibedah':'pohon baru')}
     selected=null;renderChips();renderInfo();sunCaption();updProfile();resize();
@@ -595,7 +621,8 @@ $('#modal').addEventListener('click',function(e){
 $('#bJournal').addEventListener('click',openJournal);
 $('#bQuizW').addEventListener('click',startQuiz);
 $('#dQuiz').addEventListener('click',startQuiz);
-$('#bBack').addEventListener('click',exitDissect);
+$('#bBack').addEventListener('click',function(){hush();exitDissect()});
+$('#bTalk').addEventListener('click',speak);$('#bShare').addEventListener('click',share);
 $('#chips').addEventListener('click',function(e){const b=e.target.closest('.chip');if(b)select(selected===b.dataset.id?null:b.dataset.id)});
 $('#tWater').addEventListener('change',function(e){waterFlow.pts.visible=e.target.checked});
 $('#tSugar').addEventListener('change',function(e){sugarFlow.pts.visible=e.target.checked});
@@ -879,7 +906,10 @@ sky.update(tDay,T,0.016,{x:P.x,y:P.y+1.6,z:P.z});setClock();
 $('#loading').classList.add('done');
 setTimeout(function(){$('#loading').style.display='none'},700);
 
-if(DEBUG)window.__hi={beh:beh,S:S,hero:function(i){const H=HEROES[i],o=heroObjs[i],a=AN.find(function(q){return q.hi===i});return {x:H.x,z:H.z,y:o.y,t:H.top,d:a?a.spec.hitR*2.6+0.6:9}},AN:AN,ids:function(){return HEROES.map(function(h){return h.id})},oasis:function(){return desert.oasis},sky:sky,setSky:setSky,setT:function(v){tDay=v},enter:function(i){doEnter(i)},enterFx:enterDissect,exit:exitDissect,select:select,P:P,cam:cam,startQuiz:startQuiz,openJournal:openJournal,renderer:renderer,world:world,veg:veg,sky:sky,applyQuality:applyQuality,setTime:function(t){tDay=t},look:function(i,d){const H=HEROES[i];d=d||11;const L=Math.hypot(H.x,H.z-2)||1;P.x=H.x+(0-H.x)/L*d;P.z=H.z+(2-H.z)/L*d;P.y=heightAt(P.x,P.z);cam.yaw=Math.atan2(P.x-H.x,P.z-H.z);cam.pitch=0.22},getMode:function(){return mode},nav:nav,h:heightAt,terrain:terrain,wcam:wcam,THREE:THREE,fx:function(){return [camFx&&camFx.t,camFx&&camFx.dir,dIntro&&dIntro.t]},ds:function(){return dState},fishW:fishW};
+/* link langsung ke satu objek: ?objek=harimau (tambah &kuis=1 untuk langsung ke kuis) */
+{const q=new URLSearchParams(location.search),id=q.get('objek'),i=id?HEROES.findIndex(function(h){return h.id===id}):-1;
+  if(i>=0){const H=HEROES[i];P.x=H.x+4;P.z=H.z+5;P.y=heightAt(P.x,P.z);P.eyeS=0;cam.yaw=Math.atan2(4,5);terrain.update(P,true);doEnter(i);if(q.get('kuis')==='1')setTimeout(function(){if(mode==='dissect')startQuiz()},2600)}}
+if(DEBUG)window.__hi={speak:speak,shareUrl:shareUrl,beh:beh,S:S,hero:function(i){const H=HEROES[i],o=heroObjs[i],a=AN.find(function(q){return q.hi===i});return {x:H.x,z:H.z,y:o.y,t:H.top,d:a?a.spec.hitR*2.6+0.6:9}},AN:AN,ids:function(){return HEROES.map(function(h){return h.id})},oasis:function(){return desert.oasis},sky:sky,setSky:setSky,setT:function(v){tDay=v},enter:function(i){doEnter(i)},enterFx:enterDissect,exit:exitDissect,select:select,P:P,cam:cam,startQuiz:startQuiz,openJournal:openJournal,renderer:renderer,world:world,veg:veg,sky:sky,applyQuality:applyQuality,setTime:function(t){tDay=t},look:function(i,d){const H=HEROES[i];d=d||11;const L=Math.hypot(H.x,H.z-2)||1;P.x=H.x+(0-H.x)/L*d;P.z=H.z+(2-H.z)/L*d;P.y=heightAt(P.x,P.z);cam.yaw=Math.atan2(P.x-H.x,P.z-H.z);cam.pitch=0.22},getMode:function(){return mode},nav:nav,h:heightAt,terrain:terrain,wcam:wcam,THREE:THREE,fx:function(){return [camFx&&camFx.t,camFx&&camFx.dir,dIntro&&dIntro.t]},ds:function(){return dState},fishW:fishW};
 
 let last=performance.now(),paused=false,edgeT=-99;
 /* suasana bioma: kabut, rona langit, dan nama wilayah saat berpindah */
