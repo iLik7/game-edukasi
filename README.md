@@ -175,3 +175,5 @@ Perilaku satwa ikonik dan satwa baru (src/wildlife.js, src/species/{buaya,kalong
 
 Monyet ekor panjang (fauna latar) kini memakai makePrimate dengan rangka gerak penuh (`troop` di main.js); boneka polos lamanya dihapus. Orangutan sekarang model betina dengan wajah baru.
 Hewan latar lain dirombak: biawak air dan kadal gurun (src/species/latar.js, tabel LATAR di main.js), bajing kelapa, kuntul kecil, dan kawanan burung per jenis (src/biolife.js).
+
+Eksperimen pohon (tombol Eksperimen saat membedah pohon, atau `?objek=jati&coba=1`): tebak, coba, geser waktu, lihat akibatnya. Mesin umum `src/lab.js`, adegan `src/treelab.js`, isi `src/objects/pohon-lab.js` (kupas kulit, tutup stomata, gelap total; rujukan ada di berkas itu). Eksperimen untuk objek lain: tulis berkas data dan adegan dengan `set()` dan `update()`, lalu pakai `createLab`.

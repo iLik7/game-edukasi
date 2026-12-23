@@ -9,6 +9,9 @@ import { buildRain, CUACA } from './weather.js';
 import { buildVegetation } from './vegetation.js';
 import { createFX } from './fx.js';
 import { buildDissect } from './dissect.js';
+import { buildTreeLab } from './treelab.js';
+import { createLab } from './lab.js';
+import POHON_LAB from './objects/pohon-lab.js';
 import CAT from './objects/kucing.js';
 import { ruminantData } from './objects/ruminansia.js';
 import { buildWorldAnimal, buildAnimalDissect, merge as mergeGeo } from './animal.js';
@@ -110,8 +113,8 @@ const foundCount=function(){return Object.keys(S.found).filter(function(k){retur
 const isTouch=('ontouchstart' in window)||(navigator.maxTouchPoints>0)||window.matchMedia('(pointer:coarse)').matches;
 const DEBUG=/[?&]debug/.test(location.search);
 /* ---------------- state ---------------- */
-const S={xp:0,found:{},trees:{},qdone:{},beh:{},zones:{hutan:1},start:false,mission:false};
-try{const j=localStorage.getItem(KEY);if(j){const o=JSON.parse(j);if(o&&typeof o==='object'){S.xp=o.xp|0;S.found=o.found||{};S.trees=o.trees||{};S.qdone=o.qdone||{};S.beh=o.beh||{};S.zones=Object.assign({hutan:1},o.zones);S.start=!!o.start;S.mission=!!o.mission}}}catch(e){}
+const S={xp:0,found:{},trees:{},qdone:{},beh:{},lab:{},zones:{hutan:1},start:false,mission:false};
+try{const j=localStorage.getItem(KEY);if(j){const o=JSON.parse(j);if(o&&typeof o==='object'){S.xp=o.xp|0;S.found=o.found||{};S.trees=o.trees||{};S.qdone=o.qdone||{};S.beh=o.beh||{};S.lab=o.lab||{};S.zones=Object.assign({hutan:1},o.zones);S.start=!!o.start;S.mission=!!o.mission}}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 let toastT=0;
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){el.classList.remove('on')},2400)}
@@ -410,7 +413,7 @@ function setClock(){
 let wasNight=false;
 function applyQuality(q){
   quality=q;try{localStorage.setItem(QKEY,q)}catch(e){}
-  fxW.setQuality(q);fxD.setQuality(q);ALL.forEach(function(a){if(a.fx)a.fx.setQuality(q)});
+  fxW.setQuality(q);fxD.setQuality(q);if(LAB)LAB.fx.setQuality(q);ALL.forEach(function(a){if(a.fx)a.fx.setQuality(q)});
   sky.setShadowSize(q==='tinggi'?2048:1024);sky.envEvery=q==='tinggi'?4:12;
   veg.setQuality(q);terrain.setQuality(q);rainFx.setQuality(q);
   setLite(world,q==='hemat');
@@ -438,7 +441,25 @@ function useSubject(kind){
   document.body.classList.toggle('forestmode',kind==='siklusair');
   document.body.classList.toggle('fishmode',kind!=='tree'&&!!anOf(kind).fish);
 }
-const fxCur=function(){return subject==='tree'?fxD:anOf(subject).fx};
+const fxCur=function(){return labOn?LAB.fx:subject==='tree'?fxD:anOf(subject).fx};
+/* EKSPERIMEN: adegan dibuat saat pertama dibuka */
+let labOn=false,LAB=null;
+function labOpen(){
+  if(labOn||mode!=='dissect'||subject!=='tree')return;audio.whoosh(true);
+  fadeTo(function(){
+    if(!LAB){const q=buildTreeLab(renderer,DT.scene.environment);LAB={D:q,fx:createFX(renderer,q.scene,q.camera,{aoRadius:0.4,bloomStrength:0.3})};LAB.fx.setQuality(quality);
+      LAB.ui=createLab($('#lab'),POHON_LAB,q,{sudah:function(id){return !!S.lab[id]},bunyi:function(k){if(k==='pilih')audio.chime(false);else audio.whoosh(k!=='gelap')},
+        selesai:function(id,ok){audio.quizSfx(ok);if(!S.lab[id]){S.lab[id]=ok?2:1;award(ok?30:20,'eksperimen selesai')}labBtn()}})}
+    labOn=true;selected=null;hovered=null;hideTip();D=LAB.D;dcam=D.camera;layerMeshes=D.layerMeshes;dState=D.state;dState.yaw=0;dState.pitch=0.14;dState.user=false;labFit();
+    document.body.classList.add('labmode');$('#dName').textContent=window.innerWidth<=760?'Eksperimen':POHON_LAB.nama;$('#dSci').textContent=POHON_LAB.sub;$('#bBack').lastChild.textContent='Batang';LAB.ui.pilih();resize();
+  });
+}
+function labFit(){const w=window.innerWidth,h=window.innerHeight,n=w<=760,tn=Math.tan(19*Math.PI/180);dState.dist=n?Math.max(3.05/(tn*w/h),4.9/(tn*0.66)):Math.max(5.0/tn,4.3/(tn*w/h*clamp((w-400)/w,0.4,0.8)));D.setNarrow(n)}
+function labClose(){
+  if(!labOn)return;audio.whoosh(false);
+  fadeTo(function(){labOn=false;document.body.classList.remove('labmode');$('#bBack').lastChild.textContent='Hutan';useSubject('tree');const H=HEROES[curHero];$('#dName').textContent=H.name;$('#dSci').textContent='Penampang batang · '+H.sci;renderChips();renderInfo();labBtn();resize()});
+}
+function labBtn(){const n=POHON_LAB.daftar.filter(function(e){return S.lab[e.id]}).length;$('#labN').textContent=n+'/'+POHON_LAB.daftar.length}
 
 /* ================= UI ================= */
 let mode='world',curHero=0;
@@ -625,7 +646,7 @@ function openJournal(){
   }).join('');
   const leg=CATS.map(function(c){return '<span><i style="background:'+c.col+'"></i>'+c.name+'</span>'}).join('');
   openModal('<div class="head"><div><h2>Jurnal dan peta</h2><p style="color:var(--muted);font-size:14px">'+nv+'/'+HEROES.length+' objek dibedah, '+nl+'/'+TLAYERS.length+' lapisan batang</p></div><button class="x" type="button" data-close aria-label="Tutup">&times;</button></div>'+
-    '<div class="mapbox"><div class="mtabs"><button type="button" class="on" data-mv="hub">Hutan Ilmu</button><button type="button" data-mv="pulau">Seluruh pulau</button></div><canvas id="bigMap" width="720" height="720" aria-label="Peta Hutan Ilmu"></canvas><div class="legend">'+leg+'<span><i class="hollow"></i>Belum dibedah</span></div><p class="mhint">Ketuk titik di peta atau tombol Arahkan untuk memasang penunjuk arah.</p></div>'+groups+'<h3>Perilaku hewan <small>'+PERILAKU.filter(function(b){return S.beh[b.id]}).length+'/'+PERILAKU.length+'</small></h3><div class="grid">'+PERILAKU.map(function(b){return S.beh[b.id]?'<div class="jc"><b><i style="background:#ffb84d"></i>'+b.name+CHECK+'</b><em>'+b.who+'</em><p>'+b.text+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>???</b><em>'+b.who+'</em><p>'+b.hint+'</p></div>'}).join('')+'</div><h3>Fenomena cuaca <small>'+Object.keys(CUACA).filter(function(k){return S.beh[k]}).length+'/'+Object.keys(CUACA).length+'</small></h3><div class="grid">'+Object.keys(CUACA).map(function(k){const b=CUACA[k];return S.beh[k]?'<div class="jc"><b><i style="background:#6db7ff"></i>'+b.name+CHECK+'</b><em>'+b.who+'</em><p>'+b.text+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>???</b><em>'+b.who+'</em><p>'+b.hint+'</p></div>'}).join('')+'</div><h3>Lapisan batang</h3><div class="grid">'+lay+'</div><p class="beta">Versi uji coba. Materi masih ditinjau dan belum diperiksa ahli, jadi cocokkan dengan buku atau guru.</p><p class="beta">Dibuat oleh <b>iLikHub</b>. &copy; 2026</p>');
+    '<div class="mapbox"><div class="mtabs"><button type="button" class="on" data-mv="hub">Hutan Ilmu</button><button type="button" data-mv="pulau">Seluruh pulau</button></div><canvas id="bigMap" width="720" height="720" aria-label="Peta Hutan Ilmu"></canvas><div class="legend">'+leg+'<span><i class="hollow"></i>Belum dibedah</span></div><p class="mhint">Ketuk titik di peta atau tombol Arahkan untuk memasang penunjuk arah.</p></div>'+groups+'<h3>Perilaku hewan <small>'+PERILAKU.filter(function(b){return S.beh[b.id]}).length+'/'+PERILAKU.length+'</small></h3><div class="grid">'+PERILAKU.map(function(b){return S.beh[b.id]?'<div class="jc"><b><i style="background:#ffb84d"></i>'+b.name+CHECK+'</b><em>'+b.who+'</em><p>'+b.text+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>???</b><em>'+b.who+'</em><p>'+b.hint+'</p></div>'}).join('')+'</div><h3>Fenomena cuaca <small>'+Object.keys(CUACA).filter(function(k){return S.beh[k]}).length+'/'+Object.keys(CUACA).length+'</small></h3><div class="grid">'+Object.keys(CUACA).map(function(k){const b=CUACA[k];return S.beh[k]?'<div class="jc"><b><i style="background:#6db7ff"></i>'+b.name+CHECK+'</b><em>'+b.who+'</em><p>'+b.text+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>???</b><em>'+b.who+'</em><p>'+b.hint+'</p></div>'}).join('')+'</div><h3>Eksperimen <small>'+POHON_LAB.daftar.filter(function(e){return S.lab[e.id]}).length+'/'+POHON_LAB.daftar.length+'</small></h3><div class="grid">'+POHON_LAB.daftar.map(function(e){return S.lab[e.id]?'<div class="jc"><b><i style="background:#63bd62"></i>'+e.nama+CHECK+'</b><em>Pohon</em><p>'+e.kenapa+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>'+e.nama+'</b><em>Belum dicoba</em><p>Bedah sebuah pohon, lalu tekan Eksperimen.</p></div>'}).join('')+'</div><h3>Lapisan batang</h3><div class="grid">'+lay+'</div><p class="beta">Versi uji coba. Materi masih ditinjau dan belum diperiksa ahli, jadi cocokkan dengan buku atau guru.</p><p class="beta">Dibuat oleh <b>iLikHub</b>. &copy; 2026</p>');
   nav.bigMap($('#bigMap'),P,cam.yaw,'hub');
   $('#sheet').querySelectorAll('[data-mv]').forEach(function(b){b.addEventListener('click',function(){$('#sheet').querySelectorAll('[data-mv]').forEach(function(x){x.classList.toggle('on',x===b)});nav.bigMap($('#bigMap'),P,cam.yaw,b.dataset.mv)})});
   $('#sheet').querySelectorAll('[data-go]').forEach(function(b){b.addEventListener('click',function(){pickTarget(+b.dataset.go)})});
@@ -676,7 +697,8 @@ $('#modal').addEventListener('click',function(e){
 $('#bJournal').addEventListener('click',openJournal);
 $('#bQuizW').addEventListener('click',startQuiz);
 $('#dQuiz').addEventListener('click',startQuiz);
-$('#bBack').addEventListener('click',exitDissect);
+$('#bBack').addEventListener('click',function(){if(labOn)labClose();else exitDissect()});
+$('#bLab').addEventListener('click',labOpen);labBtn();
 $('#bShare').addEventListener('click',share);
 $('#chips').addEventListener('click',function(e){const b=e.target.closest('.chip');if(b)select(selected===b.dataset.id?null:b.dataset.id)});
 $('#tWater').addEventListener('change',function(e){waterFlow.pts.visible=e.target.checked});
@@ -700,7 +722,7 @@ if(isTouch)document.body.classList.add('touch');
 window.addEventListener('keydown',function(e){
   if(e.target&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'&&e.target.type!=='range')return;
   const k=e.key.toLowerCase();
-  if(k==='escape'){if(modalOpen())closeModal();else if(mode==='dissect')exitDissect();return}
+  if(k==='escape'){if(modalOpen())closeModal();else if(labOn)labClose();else if(mode==='dissect')exitDissect();return}
   if(modalOpen())return;
   if(mode==='world'){
     if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift',' ','c','control'].indexOf(k)>=0){keys[k]=true;e.preventDefault()}
@@ -734,7 +756,7 @@ window.addEventListener('blur',function(){keys={}});
 const pts=new Map();let moved=0,downT=0,pinch0=0;
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
 function setRay(cx,cy,cam){const r=canvas.getBoundingClientRect();ndc.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(ndc,cam)}
-function pickLayer(cx,cy){setRay(cx,cy,dcam);const h=ray.intersectObjects(layerMeshes.filter(function(m){return m.visible}),false)[0];return h?h.object.userData.layer:null}
+function pickLayer(cx,cy){if(labOn)return null;setRay(cx,cy,dcam);const h=ray.intersectObjects(layerMeshes.filter(function(m){return m.visible}),false)[0];return h?h.object.userData.layer:null}
 function pickHero(cx,cy){setRay(cx,cy,wcam);const h=ray.intersectObjects(heroHits,false)[0];return h?h.object.userData.hero:-1}
 function nearestHero(){
   let b=-1,bd=1e9;
@@ -787,6 +809,7 @@ function up(e){
     if(mode==='world'){
       const i=pickHero(e.clientX,e.clientY);
       if(i>=0&&!(HEROES[i].needSwim&&!(P.swim||P.under))){const H=HEROES[i],d=Math.hypot(P.x-H.x,P.z-H.z);if(d<(H.reach||9))enterDissect(i);else toast('Terlalu jauh. Dekati '+H.name+' ('+Math.round(d-8)+' m lagi)')}
+    }else if(labOn){if(LAB.ui.stage==='siap'&&LAB.D.target.visible){setRay(e.clientX,e.clientY,dcam);if(ray.intersectObject(LAB.D.hit,false)[0])LAB.ui.mulai()}
     }else{
       const id=pickLayer(e.clientX,e.clientY);
       if(id)select(id);
@@ -946,11 +969,12 @@ function updWorld(dt){
 function resize(){
   const w=window.innerWidth,h=window.innerHeight,pr=pixelRatio();
   renderer.setPixelRatio(pr);renderer.setSize(w,h,false);
-  fxW.setSize(w,h,pr);fxD.setSize(w,h,pr);ALL.forEach(function(a){if(a.fx)a.fx.setSize(w,h,pr)});
+  fxW.setSize(w,h,pr);fxD.setSize(w,h,pr);if(LAB)LAB.fx.setSize(w,h,pr);ALL.forEach(function(a){if(a.fx)a.fx.setSize(w,h,pr)});
   wcam.aspect=w/h;wcam.fov=fovFor(cam.fov);wcam.updateProjectionMatrix();layoutHud();
   dcam.aspect=w/h;
   /* keep the trunk clear of the side panel on wide screens */
-  if(w>760){dcam.setViewOffset(w,h,Math.min(120,w*0.09),0,w,h)}else if(isAnimal()){dcam.setViewOffset(w,h,0,Math.round(h*0.13),w,h)}else{dcam.clearViewOffset()}
+  if(labOn){if(w>760)dcam.setViewOffset(w,h,Math.min(200,w*0.18),0,w,h);else dcam.setViewOffset(w,h,0,Math.round(h*0.17),w,h);if(!dState.user)labFit()}
+  else if(w>760){dcam.setViewOffset(w,h,Math.min(120,w*0.09),0,w,h)}else if(isAnimal()){dcam.setViewOffset(w,h,0,Math.round(h*0.13),w,h)}else{dcam.clearViewOffset()}
   dcam.updateProjectionMatrix();
 }
 window.addEventListener('resize',resize);
@@ -967,8 +991,8 @@ setTimeout(function(){$('#loading').style.display='none'},700);
 try{const q=JSON.parse(sessionStorage.getItem('hi-pos')||'null');sessionStorage.removeItem('hi-pos');if(q&&q.every(Number.isFinite)){P.x=q[0];P.z=q[1];P.y=heightAt(P.x,P.z);cam.yaw=q[2];tDay=q[3]}}catch(e){}
 /* link langsung ke satu objek: ?objek=harimau (tambah &kuis=1 untuk langsung ke kuis) */
 {const q=new URLSearchParams(location.search),id=q.get('objek'),i=id?HEROES.findIndex(function(h){return h.id===id}):-1;
-  if(i>=0){const H=HEROES[i];P.x=H.x+4;P.z=H.z+5;P.y=heightAt(P.x,P.z);P.eyeS=0;cam.yaw=Math.atan2(4,5);terrain.update(P,true);doEnter(i);if(q.get('kuis')==='1')setTimeout(function(){if(mode==='dissect')startQuiz()},2600)}}
-if(DEBUG)window.__hi={blk:blocked,life:life,troop:troop,water:water,fxr:function(){reflStep(.016);fxW.render(.016)},shareUrl:shareUrl,beh:beh,S:S,hero:function(i){const H=HEROES[i],o=heroObjs[i],a=AN.find(function(q){return q.hi===i});return {x:H.x,z:H.z,y:o.y,t:H.top,d:a?a.spec.hitR*2.6+0.6:9}},AN:AN,ids:function(){return HEROES.map(function(h){return h.id})},oasis:function(){return desert.oasis},sky:sky,setSky:setSky,setT:function(v){tDay=v},enter:function(i){doEnter(i)},enterFx:enterDissect,exit:exitDissect,select:select,P:P,cam:cam,startQuiz:startQuiz,openJournal:openJournal,renderer:renderer,world:world,veg:veg,sky:sky,applyQuality:applyQuality,setTime:function(t){tDay=t},look:function(i,d){const H=HEROES[i];d=d||11;const L=Math.hypot(H.x,H.z-2)||1;P.x=H.x+(0-H.x)/L*d;P.z=H.z+(2-H.z)/L*d;P.y=heightAt(P.x,P.z);cam.yaw=Math.atan2(P.x-H.x,P.z-H.z);cam.pitch=0.22},getMode:function(){return mode},nav:nav,h:heightAt,terrain:terrain,wcam:wcam,THREE:THREE,fx:function(){return [camFx&&camFx.t,camFx&&camFx.dir,dIntro&&dIntro.t]},ds:function(){return dState},fishW:fishW};
+  if(i>=0){const H=HEROES[i];P.x=H.x+4;P.z=H.z+5;P.y=heightAt(P.x,P.z);P.eyeS=0;cam.yaw=Math.atan2(4,5);terrain.update(P,true);doEnter(i);if(q.get('coba')==='1'&&i<TREES.length)setTimeout(labOpen,1200);if(q.get('kuis')==='1')setTimeout(function(){if(mode==='dissect')startQuiz()},2600)}}
+if(DEBUG)window.__hi={lab:function(){return LAB},labOpen:labOpen,labClose:labClose,blk:blocked,life:life,troop:troop,water:water,fxr:function(){reflStep(.016);fxW.render(.016)},shareUrl:shareUrl,beh:beh,S:S,hero:function(i){const H=HEROES[i],o=heroObjs[i],a=AN.find(function(q){return q.hi===i});return {x:H.x,z:H.z,y:o.y,t:H.top,d:a?a.spec.hitR*2.6+0.6:9}},AN:AN,ids:function(){return HEROES.map(function(h){return h.id})},oasis:function(){return desert.oasis},sky:sky,setSky:setSky,setT:function(v){tDay=v},enter:function(i){doEnter(i)},enterFx:enterDissect,exit:exitDissect,select:select,P:P,cam:cam,startQuiz:startQuiz,openJournal:openJournal,renderer:renderer,world:world,veg:veg,sky:sky,applyQuality:applyQuality,setTime:function(t){tDay=t},look:function(i,d){const H=HEROES[i];d=d||11;const L=Math.hypot(H.x,H.z-2)||1;P.x=H.x+(0-H.x)/L*d;P.z=H.z+(2-H.z)/L*d;P.y=heightAt(P.x,P.z);cam.yaw=Math.atan2(P.x-H.x,P.z-H.z);cam.pitch=0.22},getMode:function(){return mode},nav:nav,h:heightAt,terrain:terrain,wcam:wcam,THREE:THREE,fx:function(){return [camFx&&camFx.t,camFx&&camFx.dir,dIntro&&dIntro.t]},ds:function(){return dState},fishW:fishW};
 
 let last=performance.now(),paused=false,edgeT=-99;
 /* suasana bioma: kabut, rona langit, dan nama wilayah saat berpindah */
@@ -997,7 +1021,7 @@ function step(dt){
     reflStep(dt);fxW.render(dt);
   }else{
     renderer.shadowMap.needsUpdate=true;
-    D.update(dt,T,selected,hovered);
+    if(labOn)LAB.ui.update(dt);D.update(dt,T,selected,hovered);
     if(isAnimal()&&anOf(subject).leaf&&dState.R){
       gasAcc+=dt;if(gasAcc>0.12){gasAcc=0;const R=dState.R,pc=Math.round(R.rate*100);$('#rateBar').style.width=pc+'%';$('#rateTxt').textContent=pc+'%';
         $('#rateCap').textContent='Laju fotosintesis '+pc+'%. '+(R.rate>0.95?'Maksimal! Semua faktor cukup.':'Faktor pembatas: '+R.lim+'.')+' Stomata '+(R.open>0.7?'terbuka lebar':R.open>0.25?'setengah terbuka':'menutup')+(R.open<0.25&&dState.h2o<0.3?' karena kekurangan air.':R.open<0.25?' karena gelap.':'.')}
