@@ -33,11 +33,25 @@ export function createFX(renderer, scene, camera, opts = {}) {
 
   return {
     composer, gtao, bloom,
+    /* menyusun semua shader dan mengunggah semua geometri/tekstur sebelum bermain, ke target kecil berformat sama */
+    async warm() {
+      const t = composer.renderTarget1.clone(); t.setSize(16, 16); const st = [], ptr = renderer.getRenderTarget();
+      scene.traverse((o) => { if (o.isLight || (!o.isMesh && !o.isPoints && !o.isSprite && !o.isLine && !o.isGroup)) return; st.push([o, o.visible, o.frustumCulled, o.count]); });
+      const on = () => { for (const [o, , , c] of st) { o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh && !c) o.count = 1; } };
+      const off = () => { for (const [o, v, f, c] of st) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = c; } };
+      try {
+        renderer.setRenderTarget(t); const p = renderer.compileAsync(scene, camera); renderer.setRenderTarget(ptr);
+        await Promise.race([p, new Promise((r) => setTimeout(r, 12000))]);
+        on(); renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(t); renderer.render(scene, camera);
+      } catch (e) { console.warn('warm', e); }
+      off(); renderer.setRenderTarget(ptr); t.dispose(); composer.render(0);
+    },
     setSize(w, h, pr) { composer.setPixelRatio(pr); composer.setSize(w, h); },
     setQuality(q) {
       gtao.enabled = bloom.enabled = q === 'tinggi';
-      const n = q === 'tinggi' ? 4 : 2; /* MSAA lebih ringan di mode Hemat */
-      for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== n) { t.samples = n; t.dispose(); }
+      /* Hemat: MSAA 2x dan warna 32 bit (R11G11B10F), setengah lalu lintas memori dari 64 bit */
+      const n = q === 'tinggi' ? 4 : 2, small = q !== 'tinggi' && renderer.extensions.has('EXT_color_buffer_float'), ty = small ? THREE.UnsignedInt101111Type : THREE.HalfFloatType;
+      for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== n || t.texture.type !== ty) { t.samples = n; t.texture.type = ty; t.texture.format = small ? THREE.RGBFormat : THREE.RGBAFormat; t.dispose(); }
     },
     render(dt) { composer.render(dt); },
     dispose() { composer.dispose && composer.dispose(); },

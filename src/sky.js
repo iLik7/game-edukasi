@@ -62,7 +62,7 @@ function makeDome(u, radius) {
     new THREE.SphereGeometry(radius, 48, 32),
     new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, depthWrite: false, fog: false })
   );
-  m.frustumCulled = false; m.renderOrder = -10; m.userData.noAO = true;
+  m.frustumCulled = false; m.renderOrder = 20; /* terakhir: hanya piksel langit yang benar-benar terlihat */ m.userData.noAO = true;
   return m;
 }
 
@@ -102,7 +102,7 @@ export function createSky(scene, renderer) {
   const sc = sun.shadow.camera; sc.left = -42; sc.right = 42; sc.top = 42; sc.bottom = -42; sc.near = 1; sc.far = 320;
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   scene.add(sun); scene.add(sun.target);
-  const moonL = new THREE.DirectionalLight(0x7f95d8, 0); scene.add(moonL);
+  /* satu lampu dipakai bergantian untuk matahari dan bulan: tiap lampu tambahan dihitung di setiap piksel */
 
   scene.fog = new THREE.FogExp2(0xaabbcc, 0.0155);
 
@@ -116,7 +116,7 @@ export function createSky(scene, renderer) {
     weather: { cloud: 0, rain: 0 }, wx: { cloud: 0, rain: 0 },
     /* tanah basah cepat saat hujan, mengering pelan; pelangi butuh tanah/udara masih lembap dan matahari rendah */
     wet: 0, bow: 0, flash: 0,
-    envEvery: 2.5,
+    envEvery: 2.5, shadowK: 1,
     setShadowSize(px) {
       if (sun.shadow.mapSize.x === px) return;
       sun.shadow.mapSize.set(px, px);
@@ -157,6 +157,8 @@ export function createSky(scene, renderer) {
       { const S = U.uSunColor.value, Z = under ? scene.fog.color : U.uZenith.value, k2 = under ? 0 : 1 - 0.85 * ov; ATM.sunW.x = sunDir.x; ATM.sunW.y = sunDir.y; ATM.sunW.z = sunDir.z;
         ATM.sunC.x = S.r * k2; ATM.sunC.y = S.g * k2; ATM.sunC.z = S.b * k2; ATM.zen.x = Z.r; ATM.zen.y = Z.g; ATM.zen.z = Z.b;
         if (!under && ov > 0.01) { const c = U.uCloudDark.value, q = ov * 0.6; ATM.zen.x = lerp(Z.r, c.r, q); ATM.zen.y = lerp(Z.g, c.g, q); ATM.zen.z = lerp(Z.b, c.b, q); }
+        { const E = UE, H = E.uHorizon.value, Zn = E.uZenith.value, B = E.uBelow.value, L = E.uCloudLit.value, D = E.uCloudDark.value, S2 = E.uSunColor.value, I = scene.environmentIntensity;
+          for (const [a, c] of [['x', 'r'], ['y', 'g'], ['z', 'b']]) { let u = lerp(H[c], Zn[c], 0.83); u = lerp(u, lerp(L[c], D[c], 0.35), 0.3 + 0.35 * ov) + S2[c] * 0.03; u = lerp(u, D[c] * 1.15, 0.5 * ov); const nl = (1 - day) * { x: 0.022, y: 0.032, z: 0.058 }[a]; ATM.hUp[a] = u * I + nl; ATM.hDn[a] = lerp(H[c], B[c], 0.88) * I + nl * 0.4; } }
         ATM.atm.x = api.wet; ATM.atm.y = T; ATM.atm.z = W.rain; ATM.atm.w = 0.5 * day * (1 - ov); }
 
       const cx = focus.x, cy = focus.y, cz = focus.z;
@@ -167,18 +169,19 @@ export function createSky(scene, renderer) {
 
       /* matahari/bulan mengikuti pemain, dibulatkan agar bayangan tidak berkedip */
       const sx = Math.round(cx * 2) / 2, sz = Math.round(cz * 2) / 2;
-      sun.position.set(sx + sunDir.x * 120, cy + sunDir.y * 120, sz + sunDir.z * 120);
+      const mI = 1.7 * smooth(0.0, -0.12, elev) * (1 - 0.6 * ov), sI = 6.0 * smooth(-0.02, 0.28, elev) * (1 - 0.72 * ov), moonUp = mI > sI, sg = moonUp ? -1 : 1;
+      sun.position.set(sx + sunDir.x * 120 * sg, cy + sunDir.y * 120 * sg + (moonUp ? 24 : 0), sz + sunDir.z * 120 * sg);
       sun.target.position.set(sx, cy, sz); sun.target.updateMatrixWorld();
-      sun.intensity = 6.0 * smooth(-0.02, 0.28, elev) * (1 - 0.72 * ov);
-      sun.color.setRGB(1.0, 0.72 + 0.28 * smooth(0, 0.5, elev), 0.5 + 0.5 * smooth(0, 0.6, elev));
-      sun.castShadow = elev > 0.01 && ov < 0.85;
-      moonL.intensity = 0.95 * (1 - day) * (1 - 0.6 * ov);
-      moonL.position.set(cx - sunDir.x * 100, cy - sunDir.y * 100 + 20, cz - sunDir.z * 100);
+      sun.intensity = moonUp ? mI : sI;
+      if (moonUp) sun.color.setHex(0x7f95d8); else sun.color.setRGB(1.0, 0.72 + 0.28 * smooth(0, 0.5, elev), 0.5 + 0.5 * smooth(0, 0.6, elev));
+      /* castShadow tidak pernah diubah saat main (mengubahnya memaksa semua shader disusun ulang); cukup kekuatan bayangannya */
+      api.shadowK = moonUp ? 0 : smooth(0.01, 0.06, elev) * smooth(0.9, 0.7, ov); sun.shadow.intensity = api.shadowK;
 
       const night = day < 0.25; if (night !== isNight) isNight = night;
 
       envTimer += dt;
-      if (envTimer > api.envEvery && (Math.abs(elev - lastElev) > 0.002 || Math.abs(ov - lastOv) > 0.02)) { envTimer = 0; lastElev = elev; lastOv = ov; api.refreshEnv(scene); }
+      const dE = Math.abs(elev - lastElev), dO = Math.abs(ov - lastOv);
+      if ((envTimer > api.envEvery && (dE > 0.012 || dO > 0.03)) || (envTimer > 2 && (dE > 0.1 || dO > 0.2))) { envTimer = 0; lastElev = elev; lastOv = ov; api.refreshEnv(scene); }
     },
     refreshEnv(target) {
       const next = pmrem.fromScene(envScene, 0, 0.1, 100, { size: 128 });

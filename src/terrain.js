@@ -107,7 +107,7 @@ export function pathUniforms() {
 function loadTex(url, srgb, repeat) {
   const t = new THREE.TextureLoader().load(url);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
+  t.anisotropy = 4;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.repeat.set(repeat, repeat);
   return t;
@@ -147,19 +147,21 @@ function groundAttr(x, z, h, slope, col, mx, k) {
 }
 /* satu petak medan: grid + rok (skirt) di tepi agar tidak ada celah antar tingkat detail */
 export const TILE = 96;
-function tileGeometry(cx, cz, seg) {
+/* generator: dicicil beberapa baris per frame supaya berjalan tidak tersendat */
+function* tileGeometry(cx, cz, seg) {
   const N = seg + 1, st = TILE / seg, x0 = cx - TILE / 2, z0 = cz - TILE / 2, E = N + 2;
   const H = new Float32Array(E * E);
-  for (let j = 0; j < E; j++) for (let i = 0; i < E; i++) H[j * E + i] = heightAt(x0 + (i - 1) * st, z0 + (j - 1) * st);
+  for (let j = 0; j < E; j++) { for (let i = 0; i < E; i++) H[j * E + i] = heightAt(x0 + (i - 1) * st, z0 + (j - 1) * st); yield; }
   const nv = N * N + 4 * N, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), col = new Float32Array(nv * 3), mx = new Float32Array(nv * 4);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+  for (let j = 0; j < N; j++) { yield; for (let i = 0; i < N; i++) {
     const k = j * N + i, x = x0 + i * st, z = z0 + j * st, h = H[(j + 1) * E + i + 1];
     const dx = (H[(j + 1) * E + i + 2] - H[(j + 1) * E + i]) / (2 * st), dz = (H[(j + 2) * E + i + 1] - H[j * E + i + 1]) / (2 * st);
     pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z;
     const l = Math.hypot(dx, 1, dz); nor[k * 3] = -dx / l; nor[k * 3 + 1] = 1 / l; nor[k * 3 + 2] = -dz / l;
     uv[k * 2] = x / 4.5; uv[k * 2 + 1] = -z / 4.5;
     groundAttr(x, z, h, Math.hypot(dx, dz), col, mx, k);
-  }
+  } }
+  yield;
   const idx = [];
   for (let j = 0; j < seg; j++) for (let i = 0; i < seg; i++) { const a = j * N + i, b = a + 1, c = a + N, d = c + 1; idx.push(a, c, b, b, c, d); }
   /* rok: tiap sisi, salinan tepi yang diturunkan 3 m */
@@ -208,15 +210,17 @@ export function buildTerrain(scene) {
           /* tanah lembap di garis air */
           diffuseColor.rgb *= 1. - .38 * smoothstep(.38, .02, abs(uw + .12)) * step(uw, .3);
           /* genangan di tempat datar saat dan sesudah hujan */
+          atmPud = 0.;
+          if (uAtm.x > .15) {
           float flat0 = smoothstep(.962, .992, inverseTransformDirection(normalize(vNormal), viewMatrix).y);
           float pn = atmN(vWPt.xz * .55) * .62 + atmN(vWPt.xz * 1.7 + 9.) * .26 + atmN(vWPt.xz * .13) * .22;
           atmPud = smoothstep(1.02 - uAtm.x * .42, 1.10 - uAtm.x * .42, pn - .07 + vMix.x * .2) * flat0 * (1. - vMix.y * .85) * (1. - vMix.z) * step(uw, 0.) * smoothstep(.15, .5, uAtm.x);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .42 + vec3(.012, .011, .008), atmPud); }`)
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .42 + vec3(.012, .011, .008), atmPud); } }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { vec2 rr = atmRain(vWPt.xz * 1.6) * .5 * uAtm.z * exp(-length(vFogW) * .09); normal = normalize(mix(normal, (viewMatrix * vec4(normalize(vec3(-rr.x, 1., -rr.y)), 0.)).xyz, atmPud)); }`)
+        if (atmPud > .001) { vec2 rr = atmRain(vWPt.xz * 1.6) * .5 * uAtm.z * exp(-length(vFogW) * .09); normal = normalize(mix(normal, (viewMatrix * vec4(normalize(vec3(-rr.x, 1., -rr.y)), 0.)).xyz, atmPud)); }`)
       .replace('#include <opaque_fragment>', `
         #ifdef USE_FOG
-        { vec3 vD = normalize(vFogW), nP = inverseTransformDirection(normal, viewMatrix); float fr = (.03 + .97 * pow(1. - clamp(-dot(vD, nP), 0., 1.), 5.)) * atmPud; vec3 rd = reflect(vD, nP); rd.y = abs(rd.y) + .03;
+        if (atmPud > .001) { vec3 vD = normalize(vFogW), nP = inverseTransformDirection(normal, viewMatrix); float fr = (.03 + .97 * pow(1. - clamp(-dot(vD, nP), 0., 1.), 5.)) * atmPud; vec3 rd = reflect(vD, nP); rd.y = abs(rd.y) + .03;
           outgoingLight = mix(outgoingLight, atmSky(normalize(rd), 1.) * .72, fr); }
         #endif
         #include <opaque_fragment>`);
@@ -226,7 +230,7 @@ export function buildTerrain(scene) {
   /* LOD per kualitas: d = jarak tepi petak terdekat ke pemain */
   const LODS = { hemat: [[45, 48], [130, 20], [1e9, 8]], tinggi: [[70, 96], [170, 32], [1e9, 12]] };
   let lodT = LODS.tinggi; const R = 330, lodOf = (d) => { for (const [lim, s] of lodT) if (d < lim) return s; return 8; };
-  let queue = [];
+  let queue = [], job = null, W0 = new Map();
   function want(P) {
     const out = new Map(), ix0 = Math.floor((P.x - R) / TILE), ix1 = Math.floor((P.x + R) / TILE), iz0 = Math.floor((P.z - R) / TILE), iz1 = Math.floor((P.z + R) / TILE);
     for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) {
@@ -236,9 +240,9 @@ export function buildTerrain(scene) {
     }
     return out;
   }
-  function build(w) {
+  function finish(w, geo) {
     const old = tiles.get(w.ix + ',' + w.iz);
-    const m = new THREE.Mesh(tileGeometry(w.cx, w.cz, w.seg), mat); m.receiveShadow = true; m.userData.seg = w.seg; group.add(m);
+    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.userData.seg = w.seg; m.renderOrder = 5 + w.d / 1000; group.add(m);
     if (old) { group.remove(old); old.geometry.dispose(); }
     tiles.set(w.ix + ',' + w.iz, m);
   }
@@ -248,12 +252,18 @@ export function buildTerrain(scene) {
     setQuality(q) { lodT = LODS[q] || LODS.tinggi; lastX = 1e9; },
     update(P, now) {
       if (Math.hypot(P.x - lastX, P.z - lastZ) > 12 || now) {
-        lastX = P.x; lastZ = P.z; const W = want(P);
-        for (const [k, m] of tiles) if (!W.has(k)) { group.remove(m); m.geometry.dispose(); tiles.delete(k); }
+        lastX = P.x; lastZ = P.z; const W = W0 = want(P);
+        for (const [k, m] of tiles) { const w = W.get(k); if (!w) { group.remove(m); m.geometry.dispose(); tiles.delete(k); } else m.renderOrder = 5 + w.d / 1000; }
         queue = [...W.values()].filter((w) => { const m = tiles.get(w.ix + ',' + w.iz); return !m || m.userData.seg !== w.seg; }).sort((a, b) => a.d - b.d);
       }
-      const t0 = performance.now();
-      while (queue.length && (now || performance.now() - t0 < 6)) build(queue.shift());
+      if (!queue.length && !job) return;
+      const t0 = performance.now(), lim = lodT === LODS.hemat ? 1.5 : 4;
+      do {
+        if (!job) { const w = queue.shift(); if (!w) return; job = { w, g: tileGeometry(w.cx, w.cz, w.seg) }; }
+        const r = job.g.next(); if (!r.done) continue;
+        const w = job.w, c = W0.get(w.ix + ',' + w.iz); job = null;
+        if (c && c.seg === w.seg) { queue = queue.filter((q) => q.ix !== w.ix || q.iz !== w.iz); finish(w, r.value); } else r.value.dispose();
+      } while (now || performance.now() - t0 < lim);
     },
   };
 }

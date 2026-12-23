@@ -209,7 +209,7 @@ function nearTrees(scene, lods, spots, bush) {
         const f = S.scale * s.s; m4.compose(p.set(s.x, s.y - 0.1, s.z), q.setFromAxisAngle(up, s.r * TAU), sc.set(f, f, f)); S.bark.setMatrixAt(i, m4);
         S.leaf.setColorAt(i, c.setRGB(0.82 + s.c * 0.3, 0.86 + s.c * 0.26, 0.78 + s.c * 0.2));
       }
-      sets.forEach((S, i) => { S.bark.count = S.leaf.count = n[i]; S.bark.visible = S.leaf.visible = n[i] > 0; if (n[i]) { S.bark.instanceMatrix.needsUpdate = true; S.leaf.instanceColor.needsUpdate = true; } });
+      sets.forEach((S, i) => { S.bark.count = S.leaf.count = n[i]; S.bark.visible = S.leaf.visible = n[i] > 0; if (n[i]) { const M = S.bark.instanceMatrix, K = S.leaf.instanceColor; M.clearUpdateRanges(); M.addUpdateRange(0, n[i] * 16); M.needsUpdate = true; K.clearUpdateRanges(); K.addUpdateRange(0, n[i] * 3); K.needsUpdate = true; } });
     } };
 }
 

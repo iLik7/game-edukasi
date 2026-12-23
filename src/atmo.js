@@ -8,10 +8,11 @@ export const ATM = {
   sunW: { x: 0, y: 1, z: 0 },          /* arah matahari */
   sunC: { x: 1, y: 1, z: 1 },          /* warna silau */
   zen: { x: 0.05, y: 0.2, z: 0.58 },   /* warna langit atas */
+  hUp: { x: 0, y: 0, z: 0 }, hDn: { x: 0, y: 0, z: 0 },   /* cahaya langit dari atas dan pantulan tanah dari bawah (jalur Hemat) */
   atm: { x: 0, y: 0, z: 0, w: 0 },     /* basah, waktu, hujan, bayangan awan */
 };
 for (const k of ['standard', 'physical', 'basic', 'lambert', 'phong', 'points', 'sprite', 'toon', 'matcap', 'dashed'])
-  if (THREE.ShaderLib[k]) Object.assign(THREE.ShaderLib[k].uniforms, { uSunW: { value: ATM.sunW }, uSunC: { value: ATM.sunC }, uZenW: { value: ATM.zen }, uAtm: { value: ATM.atm } });
+  if (THREE.ShaderLib[k]) Object.assign(THREE.ShaderLib[k].uniforms, { uSunW: { value: ATM.sunW }, uSunC: { value: ATM.sunC }, uZenW: { value: ATM.zen }, uAtm: { value: ATM.atm }, uHUp: { value: ATM.hUp }, uHDn: { value: ATM.hDn } });
 
 const SC = THREE.ShaderChunk;
 SC.fog_pars_vertex = `#ifdef USE_FOG
@@ -21,7 +22,7 @@ SC.fog_vertex = `#ifdef USE_FOG
   vFogW = transpose( mat3( viewMatrix ) ) * mvPosition.xyz;
 #endif`;
 SC.fog_pars_fragment = /* glsl */`#ifdef USE_FOG
-  uniform vec3 fogColor; uniform float fogDensity; uniform vec3 uSunW, uSunC, uZenW; uniform vec4 uAtm; varying vec3 vFogW;
+  uniform vec3 fogColor; uniform float fogDensity; uniform vec3 uSunW, uSunC, uZenW, uHUp, uHDn; uniform vec4 uAtm; varying vec3 vFogW;
   float atmH( vec2 p ){ p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
   float atmN( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f );
     return mix( mix( atmH( i ), atmH( i + vec2( 1, 0 ) ), f.x ), mix( atmH( i + vec2( 0, 1 ) ), atmH( i + vec2( 1, 1 ) ), f.x ), f.y ); }
@@ -33,7 +34,7 @@ SC.fog_pars_fragment = /* glsl */`#ifdef USE_FOG
     float s = sin( p.x * 1.7 + sin( p.y * 1.3 + 1. ) ) + sin( p.y * 2.1 + sin( p.x * 1.1 ) * 1.4 ) + 0.45 * sin( p.x * 4.3 - p.y * 3.1 );
     return 1. - uAtm.w * smoothstep( 0.5, 1.4, s ); }
   /* cincin riak akibat butir hujan: kemiringan permukaan */
-  vec2 atmRain( vec2 p ){ vec2 o = vec2( 0. );
+  vec2 atmRain( vec2 p ){ vec2 o = vec2( 0. ); if ( uAtm.z < 0.01 ) return o;
     for ( int i = 0; i < 2; i ++ ) { float fi = float( i ); vec2 q = p * ( 2.3 + fi * 1.1 ) + fi * 7.3, c = floor( q ), f = fract( q ) - 0.5;
       float a = fract( uAtm.y * 1.2 + atmH( c ) ), k = floor( uAtm.y * 1.2 + atmH( c ) );
       f -= ( vec2( atmH( c + k + 3.1 ), atmH( c - k + 9.7 ) ) - 0.5 ) * 0.35;
@@ -49,7 +50,7 @@ SC.lights_physical_fragment = /* glsl */`#ifdef USE_FOG
   #ifndef ATM_WET
     #define ATM_WET 1.0
   #endif
-  { vec3 wp0 = cameraPosition + vFogW; float up0 = clamp( inverseTransformDirection( normal, viewMatrix ).y, 0., 1. );
+  if ( uAtm.x > 0.004 ) { vec3 wp0 = cameraPosition + vFogW; float up0 = clamp( inverseTransformDirection( normal, viewMatrix ).y, 0., 1. );
     float w0 = uAtm.x * ATM_WET * ( 1. - smoothstep( 80., 98., wp0.y ) ) * smoothstep( -0.1, 0.6, up0 );
     diffuseColor.rgb *= 1. - 0.36 * w0; roughnessFactor = mix( roughnessFactor, min( roughnessFactor, 0.42 ), w0 ); }
 #endif
@@ -57,9 +58,30 @@ SC.lights_physical_fragment = /* glsl */`#ifdef USE_FOG
 const LI = 'getDirectionalLightInfo( directionalLight, directLight );';
 if (!SC.lights_fragment_begin.includes(LI)) console.error('atmo: potongan cahaya three.js berubah');
 SC.lights_fragment_begin = SC.lights_fragment_begin.replace(LI, LI + `
-		#ifdef USE_FOG
+		#if defined( USE_FOG ) && ( UNROLLED_LOOP_INDEX == 0 )
 		directLight.color *= atmCloud( cameraPosition.xz + vFogW.xz );
 		#endif`);
+/* LITE: jalur murah untuk benda kasar (tanah, daun, kulit kayu, rumput, batu) di mode Hemat. Kilap dan peta lingkungan
+   diganti cahaya langit dua warna; hampir tidak terlihat bedanya, tapi jauh lebih ringan per piksel. */
+const LT = 'defined( LITE ) && defined( USE_FOG )';
+SC.lights_physical_pars_fragment += `
+#if ${LT}
+  void RE_Direct_Lite( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+    reflectedLight.directDiffuse += saturate( dot( geometryNormal, directLight.direction ) ) * directLight.color * BRDF_Lambert( material.diffuseColor ); }
+  #undef RE_Direct
+  #define RE_Direct RE_Direct_Lite
+  #undef RE_IndirectSpecular
+#endif`;
+SC.lights_fragment_maps = `#if ${LT}
+  irradiance += PI * 1.18 * mix( uHDn, uHUp, 0.62 + 0.38 * inverseTransformDirection( geometryNormal, viewMatrix ).y );
+#else
+${SC.lights_fragment_maps}
+#endif`;
+export function setLite(scene, on) {
+  scene.traverse((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+    if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.roughness < 0.65 || m.metalness > 0.1 || m.fog === false) continue;
+    if (!!m.defines.LITE !== on) { if (on) m.defines.LITE = ''; else delete m.defines.LITE; m.needsUpdate = true; } } });
+}
 /* daun dan rumput tembus cahaya saat matahari ada di belakangnya */
 export const BACKLIT = (k) => `#include <emissivemap_fragment>
   #ifdef USE_FOG

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { TAU, $, clamp, lerp, smooth, rng, stepAngle } from './util.js';
 import OBJ from './objects/pohon.js';
 import { heightAt, WATER, LAKE, SIZE, buildTerrain, setPaths, buildRiver, riverInfo, waterAt } from './terrain.js';
-import './atmo.js';
+import { setLite } from './atmo.js';
 import { createSky } from './sky.js';
 import { buildWater } from './water.js';
 import { buildRain, CUACA } from './weather.js';
@@ -374,8 +374,9 @@ let wasNight=false;
 function applyQuality(q){
   quality=q;try{localStorage.setItem(QKEY,q)}catch(e){}
   fxW.setQuality(q);fxD.setQuality(q);ALL.forEach(function(a){if(a.fx)a.fx.setQuality(q)});
-  sky.setShadowSize(q==='tinggi'?2048:1024);sky.envEvery=q==='tinggi'?2.5:5;
+  sky.setShadowSize(q==='tinggi'?2048:1024);sky.envEvery=q==='tinggi'?4:12;
   veg.setQuality(q);terrain.setQuality(q);rainFx.setQuality(q);
+  setLite(world,q==='hemat');
   /* Hemat: matikan sheen & clearcoat di material dunia (shader per piksel jauh lebih murah di HP) */
   world.traverse(function(o){const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];ms.forEach(function(m){if(!m.isMeshPhysicalMaterial)return;if(m.userData.pq===undefined)m.userData.pq=[m.sheen,m.clearcoat];const lo=q==='hemat';const sh=lo?0:m.userData.pq[0],cc=lo?0:m.userData.pq[1];if(m.sheen!==sh||m.clearcoat!==cc){m.sheen=sh;m.clearcoat=cc;m.needsUpdate=true}})});
   const b=$('#bQual');if(b)b.querySelector('span').textContent='Grafik: '+(q==='tinggi'?'Tinggi':'Hemat');
@@ -879,8 +880,8 @@ function updWorld(dt){
       const w=window.innerWidth,h=window.innerHeight;
       tg.style.display='block';
       tg.style.transform='translate('+((tv.x*0.5+0.5)*w)+'px,'+((-tv.y*0.5+0.5)*h)+'px) translate(-50%,-100%)';
-      tg.className='tag'+(S.trees[H.id]?' done':'')+(i===nav.target?' tgt':'');tg.style.opacity=i===nav.target?1:clamp(1.5-d/40,0.45,1);
-      tg.innerHTML=H.name+'<small>'+Math.round(d)+' m</small>';
+      const cn='tag'+(S.trees[H.id]?' done':'')+(i===nav.target?' tgt':'');if(tg.className!==cn)tg.className=cn;tg.style.opacity=i===nav.target?1:clamp(1.5-d/40,0.45,1);
+      const tx=H.name+'<small>'+Math.round(d)+' m</small>';if(tg._t!==tx){tg._t=tx;tg.innerHTML=tx}
     }else tg.style.display='none';
   });
   /* prompt ala GTA: menempel di batang pohon terdekat */
@@ -919,6 +920,8 @@ applyQuality(quality);
 updProfile();
 sky.update(tDay,T,0.016,{x:P.x,y:P.y+1.6,z:P.z});setClock();
 
+terrain.update(P,true);
+{const lt=$('#loadTxt');if(lt)lt.textContent='Menyiapkan grafik';if(!DEBUG||/warm/.test(location.search))await fxW.warm()}
 $('#loading').classList.add('done');
 setTimeout(function(){$('#loading').style.display='none'},700);
 
@@ -947,10 +950,10 @@ function step(dt){
     sky.update(tDay,T,dt,{x:P.x,y:P.y+1.6,z:P.z},P.under);setClock();
     /* bidang jauh kamera mengikuti kabut: yang sudah tertutup kabut >99% tidak digambar sama sekali */
     {const fd=world.fog.density,fr=clamp(2.3/Math.max(fd,1e-4),110,quality==='hemat'?380:520);if(Math.abs(fr-wcam.far)>wcam.far*0.03){wcam.far=fr;wcam.updateProjectionMatrix();sky.skyK=Math.min(1,fr*0.92/900)}}
-    terrain.update(P);coastDeco.update(P);farm.update(P,T);rain.update(P);mtn.update(P);{const nt=1-sky.day;farmLife.update(P,T,dt);jungle.update(P,T,dt,nt);desert.update(P,T,dt);alpine.update(P,T,dt);coastLife.update(P,T);critters.update(P,T,dt);capungA.update(P,T,dt);capungB.update(P,T,dt);rainFx.update({x:P.x,y:P.y+1.6,z:P.z},T,sky.wx.rain*(1-smooth(84,98,P.y)),P.under,world.fog.color);wxStep(dt)}updBiome(dt);veg.update(P,T,dt,cam.yaw,2*Math.atan(Math.tan(wcam.fov*Math.PI/360)*wcam.aspect));water.update(T,P);if(bush)bush.update(T);river.update(T);nav.update(dt,P,cam.yaw,T);
+    terrain.update(P,Math.hypot(P.x-tpX,P.z-tpZ)>40);tpX=P.x;tpZ=P.z;coastDeco.update(P);farm.update(P,T);rain.update(P);mtn.update(P);{const nt=1-sky.day;farmLife.update(P,T,dt);jungle.update(P,T,dt,nt);desert.update(P,T,dt);alpine.update(P,T,dt);coastLife.update(P,T);critters.update(P,T,dt);capungA.update(P,T,dt);capungB.update(P,T,dt);rainFx.update({x:P.x,y:P.y+1.6,z:P.z},T,sky.wx.rain*(1-smooth(84,98,P.y)),P.under,world.fog.color);wxStep(dt)}updBiome(dt);veg.update(P,T,dt,cam.yaw,2*Math.atan(Math.tan(wcam.fov*Math.PI/360)*wcam.aspect));water.update(T,P);if(bush)bush.update(T);river.update(T);nav.update(dt,P,cam.yaw,T);
     {const rd=riverInfo(P.x,P.z).d;const nb=function(x,z,r){return Math.pow(clamp(1-Math.hypot(P.x-x,P.z-z)/r,0,1),1.5)};audio.update(dt,{day:sky.day,world:true,under:P.under,river:Math.pow(clamp(1-rd/28,0,1),2),buzz:nb(BUNGA.specimen.x,BUNGA.specimen.z,9),shore:nb(BAKAU.specimen.x,BAKAU.specimen.z,16),log:nb(JAMUR.specimen.x,JAMUR.specimen.z,10),bio:bioW,rain:sky.wx.rain,surf:clamp(1-Math.abs(Math.hypot(P.x,P.z)-coastR(P.x,P.z))/60,0,1)})}
     /* Hemat: peta bayangan dirender ulang tiap 3 frame (matahari & kamera bayangan bergerak lambat) */
-    shTick++;renderer.shadowMap.needsUpdate=quality==='tinggi'||shTick%3===0||!!camFx;
+    shTick++;renderer.shadowMap.needsUpdate=sky.shadowK>0.01&&(quality==='tinggi'||shTick%4===0||!!camFx);
     reflStep(dt);fxW.render(dt);
   }else{
     renderer.shadowMap.needsUpdate=true;
@@ -971,11 +974,16 @@ function step(dt){
     fxCur().render(dt);
   }
 }
-let perfAcc=0,perfN=0,perfT=0,autoDone=false,shTick=0;
-let drAcc=0,drN=0;
+let tpX=P.x,tpZ=P.z;let perfAcc=0,perfN=0,perfT=0,autoDone=false,shTick=0;
+let drAcc=0,drN=0,drHold=0,drFrom=0,drRes=1,drTry=0;
 function perfWatch(dt){
-  /* resolusi dinamis (semua mode): rata-rata frame tiap 2 detik; >40 ms turunkan, <22 ms naikkan */
-  if(!DEBUG&&dt>0){drAcc+=dt;drN++;if(drAcc>=2){const av=drAcc/drN;drAcc=0;drN=0;const prev=dynRes;if(av>0.040)dynRes=Math.max(0.6,dynRes-0.1);else if(av<0.022)dynRes=Math.min(1,dynRes+0.05);if(Math.abs(prev-dynRes)>0.001)resize()}}
+  /* resolusi dinamis: rata-rata tiap 2 detik. >28 ms turunkan, <18,5 ms naikkan. Kalau turun dua kali tidak membantu
+     (misalnya HP membatasi 30 FPS atau macetnya di CPU), kembalikan resolusi dan berhenti mencoba selama 30 detik. */
+  if(!DEBUG&&dt>0){drAcc+=dt;drN++;drHold-=dt;if(drAcc>=2){const av=drAcc/drN,prev=dynRes;drAcc=0;drN=0;
+    if(drFrom&&drTry>=2){if(av>drFrom*0.93){dynRes=drRes;drHold=30}drFrom=0;drTry=0}
+    else if(av>0.028&&drHold<=0&&dynRes>0.56){if(!drFrom){drFrom=av;drRes=dynRes}drTry++;dynRes=Math.max(0.55,dynRes-0.12)}
+    else if(av<=0.028){drFrom=0;drTry=0;if(av<0.0185)dynRes=Math.min(1,dynRes+0.05)}
+    if(Math.abs(prev-dynRes)>0.001)resize()}}
   if(autoDone||quality!=='tinggi'||mode!=='world'||DEBUG)return;
   perfT+=dt;if(perfT<5)return;
   perfAcc+=dt;perfN++;
