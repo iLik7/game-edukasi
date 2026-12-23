@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { roomEnv } from './env.js';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
 import oakColorUrl from '../node_modules/@dgreenheck/ez-tree/src/lib/assets/bark/oak_color_1k.jpg';
 import oakNormalUrl from '../node_modules/@dgreenheck/ez-tree/src/lib/assets/bark/oak_normal_1k.jpg';
@@ -164,8 +164,7 @@ export function buildDissect(renderer, LAYERS) {
   { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d');
     const g = x.createRadialGradient(256, 230, 20, 256, 256, 420); g.addColorStop(0, '#1f4a42'); g.addColorStop(0.55, '#0f2a26'); g.addColorStop(1, '#040c0a');
     x.fillStyle = g; x.fillRect(0, 0, 512, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
-  const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = roomEnv(renderer);
   scene.environmentIntensity = 0.45;
 
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { roomEnv } from './env.js';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
 import { terrainU } from './terrain.js';
 
@@ -60,8 +60,8 @@ export function rateOf(L, Cc, W) {
 
 export function buildLeafDissect(renderer) {
   const scene = new THREE.Scene();
-  { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); const g = x.createRadialGradient(256, 220, 20, 256, 256, 420); g.addColorStop(0, '#3c5a2a'); g.addColorStop(0.55, '#16240f'); g.addColorStop(1, '#05090e'); x.fillStyle = g; x.fillRect(0, 0, 512, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.55;
+  { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); const g = x.createRadialGradient(256, 220, 20, 256, 256, 420); g.addColorStop(0, '#3c5a2a'); g.addColorStop(0.55, '#16240f'); g.addColorStop(1, '#' + new THREE.Color('#101a10').multiplyScalar(0.42).getHexString()); x.fillStyle = g; x.fillRect(0, 0, 512, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
+  scene.environment = roomEnv(renderer); scene.environmentIntensity = 0.55;
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 120);
   const sun = new THREE.DirectionalLight(0xfff3d6, 2.4); sun.position.set(3, 10, 6); scene.add(sun);
   { const rim = new THREE.DirectionalLight(0x9fd6ff, 1.0); rim.position.set(-6, 2, -5); scene.add(rim); }

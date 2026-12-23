@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { tag, ellPrim, limbPrim, mergeTagged, rigMode, fairParts, white, farMesh } from './skin.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { roomEnv } from './env.js';
 import { computeRig, makeSkeleton, rigify, skinned, skinGeometry, poseRig, poseHop, poseSprawl, hopArc, hopMove, newGait, rigWing } from './rig.js';
 import { addEyes, faceKit, blinkLids } from './face.js';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
@@ -252,10 +252,9 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
 export function buildAnimalDissect(renderer, spec) {
   const scene = new THREE.Scene();
   { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d');
-    const g = x.createRadialGradient(256, 230, 20, 256, 256, 420); g.addColorStop(0, spec.bg[0]); g.addColorStop(0.55, spec.bg[1]); g.addColorStop(1, '#05090e');
+    const g = x.createRadialGradient(256, 230, 20, 256, 256, 420); g.addColorStop(0, spec.bg[0]); g.addColorStop(0.55, spec.bg[1]); g.addColorStop(1, '#' + new THREE.Color(spec.bg[1]).multiplyScalar(0.42).getHexString());
     x.fillStyle = g; x.fillRect(0, 0, 512, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
-  const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.5;
+  scene.environment = roomEnv(renderer); scene.environmentIntensity = 0.5;
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 120);
   const key = new THREE.DirectionalLight(0xfff1dc, 2.6); key.position.set(4, 9, 8); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
   const sc = key.shadow.camera; sc.left = -8; sc.right = 8; sc.top = 8; sc.bottom = -8; sc.near = 1; sc.far = 32; key.shadow.bias = -0.0005; key.shadow.normalBias = 0.03; scene.add(key);

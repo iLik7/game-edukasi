@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { roomEnv } from './env.js';
 import { TAU, clamp, smooth, rng } from './util.js';
 import { terrainU } from './terrain.js';
 import dirtUrl from '../node_modules/@dgreenheck/ez-tree/src/app/public/dirt_color.jpg';
@@ -152,8 +152,8 @@ function drawBundle(x, cx, cy, s) {
 }
 export function buildMonoDissect(renderer, M) {
   const scene = new THREE.Scene();
-  { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); const g = x.createRadialGradient(256, 230, 20, 256, 256, 420); g.addColorStop(0, '#2f4a2c'); g.addColorStop(0.55, '#132014'); g.addColorStop(1, '#05090e'); x.fillStyle = g; x.fillRect(0, 0, 512, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.5;
+  { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); const g = x.createRadialGradient(256, 230, 20, 256, 256, 420); g.addColorStop(0, '#2f4a2c'); g.addColorStop(0.55, '#132014'); g.addColorStop(1, '#' + new THREE.Color('#101a10').multiplyScalar(0.42).getHexString()); x.fillStyle = g; x.fillRect(0, 0, 512, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
+  scene.environment = roomEnv(renderer); scene.environmentIntensity = 0.5;
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 120);
   const key = new THREE.DirectionalLight(0xfff1dc, 2.6); key.position.set(5, 10, 7); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
   const sc = key.shadow.camera; sc.left = -7; sc.right = 7; sc.top = 7; sc.bottom = -7; sc.near = 1; sc.far = 32; key.shadow.bias = -0.0005; key.shadow.normalBias = 0.03; scene.add(key);

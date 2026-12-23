@@ -9,6 +9,7 @@ import { buildRain, CUACA } from './weather.js';
 import { buildVegetation } from './vegetation.js';
 import { createFX } from './fx.js';
 import { buildDissect } from './dissect.js';
+import { freeScene } from './env.js';
 import { buildTreeLab } from './treelab.js';
 import { createLab } from './lab.js';
 import POHON_LAB from './objects/pohon-lab.js';
@@ -413,7 +414,7 @@ function setClock(){
 let wasNight=false;
 function applyQuality(q){
   quality=q;try{localStorage.setItem(QKEY,q)}catch(e){}
-  fxW.setQuality(q);fxD.setQuality(q);if(LAB)LAB.fx.setQuality(q);ALL.forEach(function(a){if(a.fx)a.fx.setQuality(q)});
+  fxW.setQuality(q);fxD.setQuality(q);
   sky.setShadowSize(q==='tinggi'?2048:1024);sky.envEvery=q==='tinggi'?4:12;
   veg.setQuality(q);terrain.setQuality(q);rainFx.setQuality(q);
   setLite(world,q==='hemat');
@@ -423,12 +424,15 @@ function applyQuality(q){
   resize();
 }
 
+/* hanya beberapa adegan bedah terakhir yang disimpan; sisanya dilepas dari memori supaya HP tidak kehabisan memori */
+let useTick=0;
+function pruneD(keep){ALL.filter(function(a){return a.D}).sort(function(a,b){return b.usedAt-a.usedAt}).slice(keep).forEach(function(a){freeScene(a.D.scene);a.D=null})}
 /* ganti objek bedah: pohon atau kucing */
 function useSubject(kind){
   subject=kind;
   if(kind!=='tree'){
     const a=anOf(kind);
-    if(!a.D){a.D=a.buildD?a.buildD(renderer):buildAnimalDissect(renderer,a.spec);a.fx=createFX(renderer,a.D.scene,a.D.camera,{aoRadius:0.4,bloomStrength:0.35});a.fx.setQuality(quality);a.fx.setSize(window.innerWidth,window.innerHeight,pixelRatio())}
+    if(!a.D){pruneD(2);a.D=a.buildD?a.buildD(renderer):buildAnimalDissect(renderer,a.spec);a.D.camera.aspect=window.innerWidth/window.innerHeight;a.D.camera.updateProjectionMatrix()}a.usedAt=++useTick;
     D=a.D;LAYERS=a.data.layers;
   }else{D=DT;LAYERS=TLAYERS}
   dcam=D.camera;layerMeshes=D.layerMeshes;waterFlow=D.waterFlow;sugarFlow=D.sugarFlow;dState=D.state;
@@ -441,13 +445,13 @@ function useSubject(kind){
   document.body.classList.toggle('forestmode',kind==='siklusair');
   document.body.classList.toggle('fishmode',kind!=='tree'&&!!anOf(kind).fish);
 }
-const fxCur=function(){return labOn?LAB.fx:subject==='tree'?fxD:anOf(subject).fx};
+const fxCur=function(){fxD.use(D.scene,dcam,labOn?{aoRadius:0.4,bloomStrength:0.3}:subject==='tree'?{aoRadius:0.45,bloomStrength:0.45}:{aoRadius:0.4,bloomStrength:0.35});return fxD};
 /* EKSPERIMEN: adegan dibuat saat pertama dibuka */
 let labOn=false,LAB=null;
 function labOpen(){
   if(labOn||mode!=='dissect'||subject!=='tree')return;audio.whoosh(true);
   fadeTo(function(){
-    if(!LAB){const q=buildTreeLab(renderer,DT.scene.environment);LAB={D:q,fx:createFX(renderer,q.scene,q.camera,{aoRadius:0.4,bloomStrength:0.3})};LAB.fx.setQuality(quality);
+    if(!LAB){const q=buildTreeLab(renderer,DT.scene.environment);LAB={D:q};
       LAB.ui=createLab($('#lab'),POHON_LAB,q,{sudah:function(id){return !!S.lab[id]},bunyi:function(k){if(k==='pilih')audio.chime(false);else audio.whoosh(k!=='gelap')},
         selesai:function(id,ok){audio.quizSfx(ok);if(!S.lab[id]){S.lab[id]=ok?2:1;award(ok?30:20,'eksperimen selesai')}labBtn()}})}
     labOn=true;selected=null;hovered=null;hideTip();D=LAB.D;dcam=D.camera;layerMeshes=D.layerMeshes;dState=D.state;dState.yaw=0;dState.pitch=0.14;dState.user=false;labFit();
@@ -969,7 +973,7 @@ function updWorld(dt){
 function resize(){
   const w=window.innerWidth,h=window.innerHeight,pr=pixelRatio();
   renderer.setPixelRatio(pr);renderer.setSize(w,h,false);
-  fxW.setSize(w,h,pr);fxD.setSize(w,h,pr);if(LAB)LAB.fx.setSize(w,h,pr);ALL.forEach(function(a){if(a.fx)a.fx.setSize(w,h,pr)});
+  fxW.setSize(w,h,pr);fxD.setSize(w,h,pr);
   wcam.aspect=w/h;wcam.fov=fovFor(cam.fov);wcam.updateProjectionMatrix();layoutHud();
   dcam.aspect=w/h;
   /* keep the trunk clear of the side panel on wide screens */

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { roomEnv } from './env.js';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
 
 /* GEOLOGI dan HIDROLOGI: profil tanah, siklus batuan, dan diorama siklus air (dengan sungai).
@@ -27,8 +27,8 @@ export function rockGeo(r, seed, detail = 3, flat = 1) {
 /* kerangka adegan bersama */
 export function stage(renderer, bg, pedR = 4.6, pedY = -0.15) {
   const scene = new THREE.Scene();
-  { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); const g = x.createRadialGradient(256, 220, 20, 256, 256, 420); g.addColorStop(0, bg[0]); g.addColorStop(0.55, bg[1]); g.addColorStop(1, '#05090e'); x.fillStyle = g; x.fillRect(0, 0, 512, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.5;
+  { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); const g = x.createRadialGradient(256, 220, 20, 256, 256, 420); g.addColorStop(0, bg[0]); g.addColorStop(0.55, bg[1]); g.addColorStop(1, '#' + new THREE.Color(bg[1]).multiplyScalar(0.42).getHexString()); x.fillStyle = g; x.fillRect(0, 0, 512, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
+  scene.environment = roomEnv(renderer); scene.environmentIntensity = 0.5;
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 150);
   const key = new THREE.DirectionalLight(0xfff1dc, 2.5); key.position.set(5, 10, 7); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
   const sc = key.shadow.camera; sc.left = -9; sc.right = 9; sc.top = 9; sc.bottom = -9; sc.near = 1; sc.far = 40; key.shadow.bias = -0.0005; key.shadow.normalBias = 0.03; scene.add(key);

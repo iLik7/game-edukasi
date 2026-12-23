@@ -11,7 +11,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 export function createFX(renderer, scene, camera, opts = {}) {
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, rt);
-  composer.addPass(new RenderPass(scene, camera));
+  const pass = new RenderPass(scene, camera); composer.addPass(pass);
 
   const gtao = new GTAOPass(scene, camera, 4, 4);
   gtao.blendIntensity = opts.aoStrength ?? 1;
@@ -45,6 +45,12 @@ export function createFX(renderer, scene, camera, opts = {}) {
         on(); renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(t); renderer.render(scene, camera);
       } catch (e) { console.warn('warm', e); }
       off(); renderer.setRenderTarget(ptr); t.dispose(); composer.render(0);
+    },
+    /* satu pipeline dipakai bergantian oleh banyak adegan bedah: target gambar tidak ikut bertambah */
+    use(sc, cam, o = {}) {
+      if (scene === sc && camera === cam) return; scene = sc; camera = cam; pass.scene = gtao.scene = sc; pass.camera = gtao.camera = cam;
+      for (const m of [gtao.gtaoMaterial, gtao.pdMaterial, gtao.depthRenderMaterial]) if (m && m.uniforms.cameraNear) { m.uniforms.cameraNear.value = cam.near; m.uniforms.cameraFar.value = cam.far; }
+      gtao.updateGtaoMaterial({ radius: o.aoRadius ?? 0.4 }); bloom.strength = o.bloomStrength ?? 0.35;
     },
     setSize(w, h, pr) { composer.setPixelRatio(pr); composer.setSize(w, h); },
     setQuality(q) {

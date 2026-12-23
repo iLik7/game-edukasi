@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { roomEnv } from './env.js';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
 import { terrainU } from './terrain.js';
 import { createBee, createSwarm } from './bee.js';
@@ -61,8 +61,8 @@ export function buildHibiscusBush(scene, x, y, z) {
 /* ================= ADEGAN BEDAH BUNGA ================= */
 export function buildFlowerDissect(renderer) {
   const scene = new THREE.Scene();
-  { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); const g = x.createRadialGradient(256, 220, 20, 256, 256, 420); g.addColorStop(0, '#3e4a2a'); g.addColorStop(0.55, '#161c0e'); g.addColorStop(1, '#05090e'); x.fillStyle = g; x.fillRect(0, 0, 512, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.55;
+  { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); const g = x.createRadialGradient(256, 220, 20, 256, 256, 420); g.addColorStop(0, '#3e4a2a'); g.addColorStop(0.55, '#161c0e'); g.addColorStop(1, '#' + new THREE.Color('#161c0e').multiplyScalar(0.42).getHexString()); x.fillStyle = g; x.fillRect(0, 0, 512, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
+  scene.environment = roomEnv(renderer); scene.environmentIntensity = 0.55;
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 120);
   const key = new THREE.DirectionalLight(0xfff1dc, 2.4); key.position.set(4, 9, 6); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); const sc = key.shadow.camera; sc.left = -6; sc.right = 6; sc.top = 6; sc.bottom = -6; sc.near = 1; sc.far = 30; scene.add(key);
   { const rim = new THREE.DirectionalLight(0x9fd6ff, 1.0); rim.position.set(-6, 3, -5); scene.add(rim); }
