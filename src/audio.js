@@ -167,6 +167,8 @@ export function createAudio() {
     init,
     get enabled() { return on; },
     setEnabled(v) { on = v; if (ctx) master.gain.setTargetAtTime(on ? vol : 0, ctx.currentTime, 0.1); },
+    /* guntur: makin dekat makin tajam. vol 0..1 */
+    thunder(vol) { if (!ctx || !on) return; const at = ctx.currentTime; if (vol > 0.6) noiseHit(at, 1500, 0.5, 0.35, 0.16 * vol); noiseHit(at + 0.05, 160, 0.5, 2.6, 0.55 * vol, 'lowpass'); noiseHit(at + 0.5, 90, 0.5, 3.4, 0.5 * vol, 'lowpass'); noiseHit(at + 1.3, 120, 0.5, 2.8, 0.3 * vol, 'lowpass'); },
     meow, call, splash, bubbles, setUnder, chime, quizSfx, whoosh,
     /* s: {day 0..1, world bool, catSub bool, catDist m, catPan -1..1} */
     update(dt, s) {

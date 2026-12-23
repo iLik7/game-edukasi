@@ -211,7 +211,7 @@ export function buildFarmLife(scene, H, o) {
     P.push(paint(new THREE.BoxGeometry(1.2, 0.4, 1.6).translate(0, 1.45, -0.2), C(0.85, 0.72, 0.38)));
     const m = new THREE.Mesh(at(bake(P), x, z, ry, -0.02, 1.4), wood); m.castShadow = true; G.add(m); obs.push([x, z, 1.6]); }
   /* jerami: gulungan bulat dan tumpukan jerami (dongkelan) mengelilingi tiang */
-  { const bales = [], stacks = [], bg = bake([paint(new THREE.CylinderGeometry(0.7, 0.7, 1.2, 14).rotateZ(Math.PI / 2).translate(0, 0.68, 0), C(0.82, 0.68, 0.36), C(0.9, 0.78, 0.45), 0, 1.4)]), sg = bake([paint(new THREE.SphereGeometry(1.3, 12, 8, 0, TAU, 0, Math.PI * 0.62).scale(1, 1.5, 1).translate(0, 0.3, 0), C(0.75, 0.62, 0.33), C(0.85, 0.72, 0.4), 0, 2.3), paint(new THREE.CylinderGeometry(0.05, 0.05, 3.2, 5).translate(0, 1.6, 0), C(0.4, 0.3, 0.2))]);
+  { const bales = [], stacks = [], bg = bake([paint(new THREE.CylinderGeometry(0.7, 0.7, 1.2, 14).rotateZ(Math.PI / 2).translate(0, 0.68, 0), C(0.46, 0.37, 0.18), C(0.6, 0.5, 0.27), 0, 1.4)]), sg = bake([paint(new THREE.SphereGeometry(1.3, 12, 8, 0, TAU, 0, Math.PI * 0.62).scale(1, 1.5, 1).translate(0, 0.3, 0), C(0.75, 0.62, 0.33), C(0.85, 0.72, 0.4), 0, 2.3), paint(new THREE.CylinderGeometry(0.05, 0.05, 3.2, 5).translate(0, 1.6, 0), C(0.4, 0.3, 0.2))]);
     for (const [x, z] of o.bales) { bales.push({ x, y: lowAt(H, x, z, 0.7) - 0.05, z, ry: r() * TAU, s: 1 }); obs.push([x, z, 0.8]); }
     for (const [x, z] of o.stacks) { stacks.push({ x, y: lowAt(H, x, z, 1.2) - 0.1, z, ry: r() * TAU, s: 0.9 + r() * 0.3 }); obs.push([x, z, 1.3]); }
     inst(G, bg, straw, bales); inst(G, sg, straw, stacks); }
@@ -377,11 +377,3 @@ export function buildCoastLife(scene, H, o) {
 }
 
 /* ===================== HUJAN (cuaca) ===================== */
-export function buildRain(scene, n = 1400) {
-  const pos = new Float32Array(n * 6), seed = [], r = rng(99); for (let i = 0; i < n; i++) seed.push([(r() - 0.5) * 50, r() * 24, (r() - 0.5) * 50]);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x7d8a99, transparent: true, opacity: 0, depthWrite: false })); m.frustumCulled = false; m.userData.noAO = true; scene.add(m);
-  return { update(F, T, amt, under) { m.visible = amt > 0.02 && !under; if (!m.visible) return; m.material.opacity = 0.6 * amt; const cnt = Math.floor(n * clamp(amt, 0, 1));
-    for (let i = 0; i < n; i++) { const s = seed[i], o = i * 6; if (i >= cnt) { pos[o + 1] = pos[o + 4] = -1e4; continue; } const y = ((s[1] - T * 19) % 24 + 24) % 24, x = F.x + s[0] - y * 0.12, z = F.z + s[2]; pos[o] = x; pos[o + 1] = F.y - 6 + y; pos[o + 2] = z; pos[o + 3] = x + 0.08; pos[o + 4] = F.y - 6 + y + 0.65; pos[o + 5] = z; }
-    g.attributes.position.needsUpdate = true; } };
-}

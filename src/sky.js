@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ATM } from './atmo.js';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
 
 /* Langit prosedural: gradien, cakram matahari (HDR, supaya bloom menangkapnya),
@@ -15,7 +16,7 @@ void main(){
 
 const FRAG = /* glsl */`
 uniform vec3 uZenith, uHorizon, uBelow, uSunDir, uSunColor, uCloudLit, uCloudDark;
-uniform float uTime, uCloud, uSunDisc, uOver;
+uniform float uTime, uCloud, uSunDisc, uOver, uBow, uFlash;
 varying vec3 vDir;
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
@@ -39,6 +40,12 @@ void main(){
     col = mix(col, cc, cov);
   }
   col = mix(col, uCloudDark * 1.15, uOver * 0.55 * smoothstep(-0.1, 0.1, y));
+  /* pelangi: busur utama 40,6-42,4 derajat dari titik anti-matahari (merah di luar), busur kedua 50,4-53,5 derajat terbalik dan redup */
+  if (uBow > 0.003 && y > -0.05) { float an = degrees(acos(clamp(-dot(d, uSunDir), -1., 1.)));
+    float a = (an - 40.3) / 2.4, b = (53.8 - an) / 3.6; vec3 sp = vec3(smoothstep(.45, .8, a) * smoothstep(1.12, .9, a) + .35 * smoothstep(.0, .12, a) * smoothstep(.3, .15, a), smoothstep(.25, .5, a) * smoothstep(.9, .62, a), smoothstep(.0, .2, a) * smoothstep(.6, .3, a));
+    vec3 s2 = vec3(smoothstep(.45, .8, b) * smoothstep(1.12, .9, b), smoothstep(.25, .5, b) * smoothstep(.9, .62, b), smoothstep(.0, .2, b) * smoothstep(.6, .3, b));
+    col += (sp * .34 + s2 * .09 + .035 * smoothstep(41., 34., an)) * uBow * smoothstep(-.02, .1, y); }
+  col += uFlash * vec3(.55, .6, .75) * (.35 + .65 * smoothstep(-.1, .5, y));
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -47,7 +54,7 @@ function makeUniforms() {
     uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uBelow: { value: new THREE.Color() },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() },
     uCloudLit: { value: new THREE.Color() }, uCloudDark: { value: new THREE.Color() },
-    uTime: { value: 0 }, uCloud: { value: 0.8 }, uSunDisc: { value: 1 }, uOver: { value: 0 },
+    uTime: { value: 0 }, uCloud: { value: 0.8 }, uSunDisc: { value: 1 }, uOver: { value: 0 }, uBow: { value: 0 }, uFlash: { value: 0 },
   };
 }
 function makeDome(u, radius) {
@@ -107,6 +114,8 @@ export function createSky(scene, renderer) {
     fogD: 0.0155, tint: new THREE.Color(1, 1, 1), skyK: 1,
     /* cuaca: target (0..1) diatur dari main; nilai aktual dihaluskan */
     weather: { cloud: 0, rain: 0 }, wx: { cloud: 0, rain: 0 },
+    /* tanah basah cepat saat hujan, mengering pelan; pelangi butuh tanah/udara masih lembap dan matahari rendah */
+    wet: 0, bow: 0, flash: 0,
     envEvery: 2.5,
     setShadowSize(px) {
       if (sun.shadow.mapSize.x === px) return;
@@ -115,6 +124,7 @@ export function createSky(scene, renderer) {
     },
     update(tDay, T, dt, focus, under) {
       const W = api.wx, k = Math.min(1, dt * 0.6); W.cloud += (api.weather.cloud - W.cloud) * k; W.rain += (api.weather.rain - W.rain) * k; const ov = W.cloud;
+      api.wet += (W.rain > 0.15 ? (1 - api.wet) * Math.min(1, dt * 0.22 * W.rain) : -Math.min(api.wet, dt / 75));
       const a = (tDay - 0.25) * TAU, elev = Math.sin(a);
       const day = smooth(-0.12, 0.3, elev), twi = Math.exp(-Math.pow(elev / 0.2, 2));
       api.day = day; api.elev = elev;
@@ -130,6 +140,9 @@ export function createSky(scene, renderer) {
         u.uTime.value = T; u.uOver.value = ov;
         if (ov > 0.001) { const g = (u.uHorizon.value.r + u.uHorizon.value.g + u.uHorizon.value.b) / 3; u.uHorizon.value.lerp(tmp.setRGB(g, g * 1.02, g * 1.06), ov * 0.7).multiplyScalar(1 - 0.42 * ov - 0.12 * W.rain); const gz = (u.uZenith.value.r + u.uZenith.value.g + u.uZenith.value.b) / 3; u.uZenith.value.lerp(tmp.setRGB(gz * 1.3, gz * 1.32, gz * 1.38), ov * 0.75).multiplyScalar(1 - 0.3 * ov); u.uCloudDark.value.multiplyScalar(1 - 0.35 * ov); }
       }
+      { const want = smooth(0.12, 0.45, api.wet) * smooth(0.75, 0.3, ov) * smooth(0.02, 0.12, elev) * smooth(0.72, 0.6, sunDir.y) * (1 - smooth(0.3, 0.9, W.rain)); api.bow += (want - api.bow) * Math.min(1, dt * 0.5); U.uBow.value = api.bow; }
+      api.flash = Math.max(0, api.flash - dt * 3.2); U.uFlash.value = api.flash;
+      { const z = UE.uZenith.value, g = z.r * 0.3 + z.g * 0.5 + z.b * 0.2; z.lerp(tmp.setRGB(g * 1.05, g * 1.08, g * 1.0), 0.42); }
       UE.uBelow.value.setRGB(0.05, 0.07, 0.03).multiplyScalar(0.15 + 0.85 * day);
       U.uBelow.value.copy(U.uHorizon.value);
 
@@ -137,10 +150,14 @@ export function createSky(scene, renderer) {
       /* bawah air: kabut pekat hijau-biru, langit disembunyikan */
       if (under) {
         scene.fog.color.setRGB(0.012, 0.06, 0.065).multiplyScalar(0.25 + 0.75 * day);
-        scene.fog.density = 0.11; dome.visible = false; stars.visible = false; moon.visible = false;
+        scene.fog.density = 0.13; dome.visible = false; stars.visible = false; moon.visible = false;
         scene.background = scene.fog.color;
       } else { scene.fog.density = api.fogD * (1 + 0.3 * ov + 0.6 * W.rain); dome.visible = true; stars.visible = true; scene.background = null; }
-      scene.environmentIntensity = (0.42 + 0.85 * day) * (1 - 0.3 * ov);
+      scene.environmentIntensity = (0.42 + 0.85 * day) * (1 - 0.3 * ov) + api.flash * 0.9;
+      { const S = U.uSunColor.value, Z = under ? scene.fog.color : U.uZenith.value, k2 = under ? 0 : 1 - 0.85 * ov; ATM.sunW.x = sunDir.x; ATM.sunW.y = sunDir.y; ATM.sunW.z = sunDir.z;
+        ATM.sunC.x = S.r * k2; ATM.sunC.y = S.g * k2; ATM.sunC.z = S.b * k2; ATM.zen.x = Z.r; ATM.zen.y = Z.g; ATM.zen.z = Z.b;
+        if (!under && ov > 0.01) { const c = U.uCloudDark.value, q = ov * 0.6; ATM.zen.x = lerp(Z.r, c.r, q); ATM.zen.y = lerp(Z.g, c.g, q); ATM.zen.z = lerp(Z.b, c.b, q); }
+        ATM.atm.x = api.wet; ATM.atm.y = T; ATM.atm.z = W.rain; ATM.atm.w = 0.5 * day * (1 - ov); }
 
       const cx = focus.x, cy = focus.y, cz = focus.z;
       dome.position.set(cx, cy, cz);

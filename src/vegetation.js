@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BACKLIT } from './atmo.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -79,7 +80,7 @@ function makeVariant(presetName, o) {
 }
 
 function leafMaterial(map, tint) {
-  const m = new THREE.MeshStandardMaterial({ map, color: tint, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.74, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ map, color: tint.clone().multiply(new THREE.Color(1.08, 1.03, 0.68)), alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.74, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = windU.uTime; sh.uniforms.uWindAmp = windU.uWindAmp;
     sh.vertexShader = sh.vertexShader
@@ -94,23 +95,30 @@ function leafMaterial(map, tint) {
           float w = 0.5 * sin(uTime * 1.3 + ph) + 0.3 * sin(uTime * 2.7 + ph * 1.7) + 0.2 * sin(uTime * 5.1 + ph * 2.3);
           transformed.xz += vec2(w * 0.9, w * 0.6) * uv.y * uWindAmp;
         }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', BACKLIT(0.9))
+      /* mipmap mengikis alfa daun: dari jauh pohon jadi gundul. Alfa dinaikkan sesuai tingkat mip */
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        { vec2 dd = fwidth(vMapUv) * vec2(textureSize(map, 0)); diffuseColor.a *= 1. + max(0., log2(max(dd.x, dd.y))) * .42; }`);
   };
   return m;
 }
 
 /* ---------- rumput GPU: ratusan ribu bilah, hanya di sekitar pemain ---------- */
-function tuftGeometry() {
+function tuftGeometry(rich) {
   const r = rng(3), pos = [], col = [], nrm = [], idx = [];
   const base = new THREE.Color().setRGB(0.010, 0.030, 0.005), tip = new THREE.Color().setRGB(0.13, 0.23, 0.05);
   const NB = 9;
   for (let b = 0; b < NB; b++) {
     const a = b / NB * TAU + r() * 0.7, rr = 0.02 + r() * 0.09, cx = Math.cos(a) * rr, cz = Math.sin(a) * rr;
-    const h = 0.1 + r() * 0.27, w = 0.007 + r() * 0.007, lean = (r() - 0.5) * 0.5, face = r() * TAU;
+    const h = 0.1 + r() * r() * 0.38 + r() * 0.08, w = (0.007 + r() * 0.007) * (rich ? 0.95 : 1.25), lean = (r() - 0.5) * 0.6, face = r() * TAU;
     const dx = Math.cos(face), dz = Math.sin(face), px = -dz, pz = dx, k = pos.length / 3;
     const P = (x, y, z, c) => { pos.push(x, y, z); col.push(c.r, c.g, c.b); nrm.push(0, 1, 0); };
     P(cx - px * w, 0, cz - pz * w, base); P(cx + px * w, 0, cz + pz * w, base);
-    P(cx + dx * lean, h, cz + dz * lean, tip);
-    idx.push(k, k + 1, k + 2);
+    if (rich) { /* bilah melengkung: dua ruas */
+      const q = lean * 0.3, y = h * 0.56, md = base.clone().lerp(tip, 0.5);
+      P(cx + dx * q - px * w * 0.8, y, cz + dz * q - pz * w * 0.8, md); P(cx + dx * q + px * w * 0.8, y, cz + dz * q + pz * w * 0.8, md); P(cx + dx * lean, h, cz + dz * lean, tip);
+      idx.push(k, k + 1, k + 3, k, k + 3, k + 2, k + 2, k + 3, k + 4);
+    } else { P(cx + dx * lean, h, cz + dz * lean, tip); idx.push(k, k + 1, k + 2); }
   }
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -121,27 +129,27 @@ function tuftGeometry() {
 }
 
 function buildGrass(scene, maxCount, clr = []) {
-  const g = tuftGeometry(), r = rng(77), R = 22;
+  const g = tuftGeometry(false), g2 = tuftGeometry(true), r = rng(77), R = 22;
   const off = new Float32Array(maxCount * 4);
   for (let i = 0; i < maxCount; i++) { off[i * 4] = (r() * 2 - 1) * R; off[i * 4 + 1] = (r() * 2 - 1) * R; off[i * 4 + 2] = r(); off[i * 4 + 3] = 0.8 + r() * 0.7; }
-  g.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 4));
+  const oa = new THREE.InstancedBufferAttribute(off, 4); g.setAttribute('aOff', oa); g2.setAttribute('aOff', oa);
   g.instanceCount = maxCount;
   const CL = []; for (let k = 0; k < 24; k++) { const c = clr[k]; CL.push(c ? new THREE.Vector3(c.x, c.z, c.r) : new THREE.Vector3(1e6, 1e6, 0)); }
   const u = { uClr: { value: CL }, uPlayer: { value: new THREE.Vector3() }, uR: { value: R }, uTime: windU.uTime, uWater: { value: WATER }, uPathW: { value: PATH_W }, ...pathUniforms() };
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide }); mat.defines.ATM_WET = '0.35';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 aOff; uniform vec3 uPlayer; uniform vec3 uClr[24]; uniform float uR, uTime, uWater, uPathW;
+        attribute vec4 aOff; uniform vec4 uAtm; uniform vec3 uPlayer; uniform vec3 uClr[24]; uniform float uR, uTime, uWater, uPathW;
         ${GLSL_TERRAIN}`)
       .replace('#include <color_vertex>', `#include <color_vertex>
         vColor.rgb *= 0.72 + 0.55 * aOff.z;`)
       .replace('#include <begin_vertex>', `
-        vec2 rel = aOff.xy - uPlayer.xz; rel = mod(rel + uR, 2.0 * uR) - uR;
+        vec2 rel = aOff.xy * (uR / 22.0) - uPlayer.xz; rel = mod(rel + uR, 2.0 * uR) - uR;
         vec2 wp = uPlayer.xz + rel;
         float gh = tHeight(wp);
-        float fade = 1.0 - smoothstep(uR * 0.5, uR, length(rel));
+        float lr = length(rel), fade = 1.0 - smoothstep(uR * (0.35 + 0.5 * aOff.z), uR * (0.6 + 0.4 * aOff.z), lr);
         float ok = step(uWater + 0.55, gh) * smoothstep(uPathW * 0.85, uPathW * 1.6, tPath(wp)) * step(9.0, length(wp) + 14.0) * smoothstep(2.3, 3.0, rivInfo(wp).x);
         { float wo2 = wOuter(wp); if (wo2 > 0.0) { vec4 S = wSect(wp); float dc = length(wp) - wCoast(wp);
           float gk = 1.0 - wo2 * wS(0.3, 0.6, S.z); gk *= 1.0 - wS(-105.0, -75.0, dc); gk *= 1.0 - wS(60.0, 85.0, gh) * wo2;
@@ -155,6 +163,14 @@ function buildGrass(scene, maxCount, clr = []) {
         float hh = transformed.y;
         vec2 sway = vec2(sin(uTime * 1.7 + wp.x * 0.55 + wp.y * 0.35), sin(uTime * 1.3 + wp.y * 0.5 - wp.x * 0.3)) * 0.08 * hh * hh
                   + vec2(sin(uTime * 0.6 + wp.x * 0.08), cos(uTime * 0.5 + wp.y * 0.08)) * 0.1 * hh;
+        /* hembusan angin: gelombang terang yang menyapu padang rumput */
+        float gust = smoothstep(0.1, 1.0, sin(dot(wp, vec2(0.13, 0.07)) - uTime * 1.15 + sin(wp.y * 0.06 + wp.x * 0.02) * 2.0)); gust *= 1.0 + 0.8 * uAtm.z;
+        sway += vec2(0.42, 0.2) * gust * hh * (0.5 + hh);
+        /* rumput rebah menjauhi kaki pemain */
+        sway += rel / max(lr, 0.05) * (1.0 - smoothstep(0.15, 0.75, lr)) * hh * 0.9;
+        float dry = smoothstep(0.35, 1.1, sin(wp.x * 0.09 + 2.0 * sin(wp.y * 0.05)) * sin(wp.y * 0.11 + 0.7) + aOff.z * 0.45);
+        vColor.rgb *= mix(vec3(1.0), vec3(1.55, 1.16, 0.75), dry * 0.75) * (1.0 + 0.45 * gust * hh * 3.0);
+        transformed.y *= 1.0 - 0.25 * gust * hh - 0.45 * (1.0 - smoothstep(0.1, 0.6, lr));
         transformed.xz = Rm * transformed.xz;
         transformed *= sc;
         transformed += vec3(wp.x + sway.x * sc, gh - 0.02, wp.y + sway.y * sc);
@@ -162,12 +178,12 @@ function buildGrass(scene, maxCount, clr = []) {
           vPosition = vec3(transformed);
         #endif`);
     /* normal selalu mengarah ke atas, juga di sisi belakang bilah */
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);').replace('#include <emissivemap_fragment>', BACKLIT(1.1));
   };
   const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.userData.noAO = true;
   scene.add(mesh);
-  return { mesh, u, maxCount, geo: g };
+  return { mesh, u, maxCount, setQuality(q) { u.uR.value = q === 'hemat' ? 14 : 22; mesh.geometry = q === 'hemat' ? g : g2; mesh.geometry.instanceCount = q === 'hemat' ? 8500 : 34000; } };
 }
 
 /* ---------- pohon 3D hanya di dekat pemain ----------
@@ -402,7 +418,7 @@ export async function buildVegetation({ scene, heroes, clear = [], grassClear = 
       lowDetail.v = q === 'hemat';
       /* Hemat: batang pohon sekitar tidak ikut pass bayangan (bayangan tajuk tetap ada) */
       for (const c of near) if (!c.bush) c.sets[0].bark.castShadow = !lowDetail.v; lx = 1e9;
-      grass.geo.instanceCount = q === 'hemat' ? 8000 : 34000;
+      grass.setQuality(q);
     },
     update(P, T, dt, yaw, hfov) {
       windU.uTime.value = T;

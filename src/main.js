@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { TAU, $, clamp, lerp, smooth, rng, stepAngle } from './util.js';
 import OBJ from './objects/pohon.js';
-import { heightAt, WATER, LAKE, SIZE, buildTerrain, buildWater, setPaths, buildRiver, riverInfo, waterAt } from './terrain.js';
+import { heightAt, WATER, LAKE, SIZE, buildTerrain, setPaths, buildRiver, riverInfo, waterAt } from './terrain.js';
+import './atmo.js';
 import { createSky } from './sky.js';
+import { buildWater } from './water.js';
+import { buildRain, CUACA } from './weather.js';
 import { buildVegetation } from './vegetation.js';
 import { createFX } from './fx.js';
 import { buildDissect } from './dissect.js';
@@ -33,7 +36,7 @@ import { buildFlora2World, buildOrchidDissect, buildCoffeeDissect, buildBananaDi
 import { SP_DOMBA, SP_BANTENG, SP_RUSA } from './species/ternak2.js';
 import { SP_HARIMAU, SP_MACAN } from './species/kucingbesar.js';
 import { SP_CENDRAWASIH, SP_CEKAKAK, SP_JALAK } from './species/burunglain.js';
-import { buildFarmLife, buildJungleLife, buildDesertLife, buildAlpineLife, buildCoastLife, buildCritters, buildDragonflies, buildRain } from './biolife.js';
+import { buildFarmLife, buildJungleLife, buildDesertLife, buildAlpineLife, buildCoastLife, buildCritters, buildDragonflies } from './biolife.js';
 import { buildMountainDecor, buildEdelweissDissect, buildCasuarinaDissect, buildClimateDissect, buildGlacierDissect } from './mountain.js';
 import { ENGGANG, RAFFLESIA, KANTONG, TAJUK } from './objects/hutanhujan.js';
 import { buildRainforestDecor, buildRafflesiaDissect, buildPitcherDissect, buildCanopyDissect } from './rainforest.js';
@@ -169,7 +172,7 @@ const coastLife=buildCoastLife(world,heightAt,{center:[5,185],R:90,WATER:WATER})
 const critters=buildCritters(world,heightAt,{WATER:WATER,avoid:[{x:LAKE.x,z:LAKE.z,r:LAKE.r+1}],packs:[{kind:'tupai',x:0,z:0,R:55,n:7,color:new THREE.Color(0.35,0.22,0.12),speed:3.5,wander:6,s:1.6,seed:31},{kind:'tupai',x:-260,z:15,R:70,n:5,biome:'hujan',color:new THREE.Color(0.3,0.2,0.1),speed:3.5,s:1.6,seed:33},{kind:'monyet',x:-255,z:10,R:70,n:6,biome:'hujan',color:new THREE.Color(0.42,0.36,0.26),speed:1.8,wander:8,s:1.6,seed:35},{kind:'monyet',x:-20,z:150,R:30,n:3,color:new THREE.Color(0.42,0.36,0.26),speed:1.8,wander:6,s:1.6,seed:37}]});
 const capungA=buildDragonflies(world,heightAt,{spots:[[LAKE.x,LAKE.z,WATER,6]]}),capungB=buildDragonflies(world,heightAt,{color:new THREE.Color(0.7,0.15,0.08),spots:[[245,-62,heightAt(245,-62)+0.3,5],[262,-70,heightAt(262,-70)+0.3,4]]});
 buildAloeMossWorld(world,heightAt,{aloe:[[170,222],[150,250],[185,205]],moss:[[-30,-240],[-45,-232]]});
-const rainFx=buildRain(world,quality==='hemat'?600:1500);
+const rainFx=buildRain(world);
 const water=buildWater(world);
 const splash=createSplash(world,WATER);
 const river=buildRiver(world);
@@ -308,7 +311,23 @@ const beh=createBehavior({scene:world,AN:AN,heightAt:heightAt,WATER:WATER,blocke
     if(d>2&&(dx*-Math.sin(cam.yaw)+dz*-Math.cos(cam.yaw))/d<0.6)return; /* harus benar-benar terlihat di layar */
     const b=PERILAKU.find(function(q){return q.id===id});S.beh[id]=1;award(15,'perilaku teramati');behCard(b)}});
 let behT=0;
-function behCard(b){const el=$('#beh');el.innerHTML='<small>Perilaku: '+b.who+'</small><b>'+b.name+'</b><p>'+b.text+'</p>';el.classList.add('on');document.body.classList.add('behon');clearTimeout(behT);behT=setTimeout(behOff,11000)}
+function behCard(b,k){const el=$('#beh');el.innerHTML='<small>'+(k||'Perilaku')+': '+b.who+'</small><b>'+b.name+'</b><p>'+b.text+'</p>';el.classList.add('on');document.body.classList.add('behon');clearTimeout(behT);behT=setTimeout(behOff,11000)}
+/* kilat, guntur, dan pelangi */
+const calm=window.matchMedia('(prefers-reduced-motion:reduce)').matches;let boltT=9,thunT=-1,thunV=0,dropT=1;
+function wxCard(id){if(S.beh[id]||mode!=='world'||modalOpen())return;S.beh[id]=1;award(15,'cuaca teramati');behCard(CUACA[id],'Cuaca')}
+function wxStep(dt){
+  const r=sky.wx.rain;
+  if(r>0.8&&!P.under){boltT-=dt;if(boltT<=0){boltT=16+Math.random()*22;const km=0.4+Math.random()*1.6;if(!calm)sky.flash=0.75-km*0.22;thunT=km*2.9;thunV=1-km*0.35}
+    dropT-=dt;if(dropT<=0){dropT=0.9+Math.random()*1.8;screenDrops(cam.pitch>0.05?2:1)}}
+  if(thunT>0){thunT-=dt;if(thunT<=0){audio.thunder(thunV);wxCard('petir')}}
+  if(sky.bow>0.45){const d=sky.sunDir,l=Math.hypot(d.x,d.z)||1;if((-Math.sin(cam.yaw)*-d.x+-Math.cos(cam.yaw)*-d.z)/l>0.75)wxCard('pelangi')}
+}
+/* pantulan dunia di air: hanya mode Tinggi, hanya kalau danau atau laut dekat */
+let reflK=0;
+function reflStep(dt){const lx=LAKE.x-P.x,lz=LAKE.z-P.z,ld=Math.hypot(lx,lz)||1,hf=Math.atan(Math.tan(wcam.fov*Math.PI/360)*wcam.aspect),va=Math.acos(clamp((lx*-Math.sin(cam.yaw)+lz*-Math.cos(cam.yaw))/ld,-1,1)),seen=ld<LAKE.r+4||va<hf+Math.asin(Math.min(1,(LAKE.r+3)/ld));
+  const near=Math.max(seen?1-smooth(LAKE.r+25,LAKE.r+50,ld):0,smooth(0.02,0.2,Math.max(bioW.pantai||0,bioW.laut||0)));
+  const want=quality==='tinggi'&&!P.under?near:0;reflK+=(want-reflK)*Math.min(1,dt*3);
+  water.reflect(renderer,wcam,want>0?reflK:0,[veg.grass.mesh,river.mesh].concat(rainFx.meshes))}
 function behOff(){$('#beh').classList.remove('on');document.body.classList.remove('behon')}
 $('#beh').addEventListener('click',behOff);
 /* suara */
@@ -356,7 +375,7 @@ function applyQuality(q){
   quality=q;try{localStorage.setItem(QKEY,q)}catch(e){}
   fxW.setQuality(q);fxD.setQuality(q);ALL.forEach(function(a){if(a.fx)a.fx.setQuality(q)});
   sky.setShadowSize(q==='tinggi'?2048:1024);sky.envEvery=q==='tinggi'?2.5:5;
-  veg.setQuality(q);terrain.setQuality(q);
+  veg.setQuality(q);terrain.setQuality(q);rainFx.setQuality(q);
   /* Hemat: matikan sheen & clearcoat di material dunia (shader per piksel jauh lebih murah di HP) */
   world.traverse(function(o){const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];ms.forEach(function(m){if(!m.isMeshPhysicalMaterial)return;if(m.userData.pq===undefined)m.userData.pq=[m.sheen,m.clearcoat];const lo=q==='hemat';const sh=lo?0:m.userData.pq[0],cc=lo?0:m.userData.pq[1];if(m.sheen!==sh||m.clearcoat!==cc){m.sheen=sh;m.clearcoat=cc;m.needsUpdate=true}})});
   const b=$('#bQual');if(b)b.querySelector('span').textContent='Grafik: '+(q==='tinggi'?'Tinggi':'Hemat');
@@ -567,7 +586,7 @@ function openJournal(){
   }).join('');
   const leg=CATS.map(function(c){return '<span><i style="background:'+c.col+'"></i>'+c.name+'</span>'}).join('');
   openModal('<div class="head"><div><h2>Jurnal dan peta</h2><p style="color:var(--muted);font-size:14px">'+nv+'/'+HEROES.length+' objek dibedah, '+nl+'/'+TLAYERS.length+' lapisan batang</p></div><button class="x" type="button" data-close aria-label="Tutup">&times;</button></div>'+
-    '<div class="mapbox"><div class="mtabs"><button type="button" class="on" data-mv="hub">Hutan Ilmu</button><button type="button" data-mv="pulau">Seluruh pulau</button></div><canvas id="bigMap" width="720" height="720" aria-label="Peta Hutan Ilmu"></canvas><div class="legend">'+leg+'<span><i class="hollow"></i>Belum dibedah</span></div><p class="mhint">Ketuk titik di peta atau tombol Arahkan untuk memasang penunjuk arah.</p></div>'+groups+'<h3>Perilaku hewan <small>'+PERILAKU.filter(function(b){return S.beh[b.id]}).length+'/'+PERILAKU.length+'</small></h3><div class="grid">'+PERILAKU.map(function(b){return S.beh[b.id]?'<div class="jc"><b><i style="background:#ffb84d"></i>'+b.name+CHECK+'</b><em>'+b.who+'</em><p>'+b.text+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>???</b><em>'+b.who+'</em><p>'+b.hint+'</p></div>'}).join('')+'</div><h3>Lapisan batang</h3><div class="grid">'+lay+'</div>');
+    '<div class="mapbox"><div class="mtabs"><button type="button" class="on" data-mv="hub">Hutan Ilmu</button><button type="button" data-mv="pulau">Seluruh pulau</button></div><canvas id="bigMap" width="720" height="720" aria-label="Peta Hutan Ilmu"></canvas><div class="legend">'+leg+'<span><i class="hollow"></i>Belum dibedah</span></div><p class="mhint">Ketuk titik di peta atau tombol Arahkan untuk memasang penunjuk arah.</p></div>'+groups+'<h3>Perilaku hewan <small>'+PERILAKU.filter(function(b){return S.beh[b.id]}).length+'/'+PERILAKU.length+'</small></h3><div class="grid">'+PERILAKU.map(function(b){return S.beh[b.id]?'<div class="jc"><b><i style="background:#ffb84d"></i>'+b.name+CHECK+'</b><em>'+b.who+'</em><p>'+b.text+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>???</b><em>'+b.who+'</em><p>'+b.hint+'</p></div>'}).join('')+'</div><h3>Fenomena cuaca <small>'+Object.keys(CUACA).filter(function(k){return S.beh[k]}).length+'/'+Object.keys(CUACA).length+'</small></h3><div class="grid">'+Object.keys(CUACA).map(function(k){const b=CUACA[k];return S.beh[k]?'<div class="jc"><b><i style="background:#6db7ff"></i>'+b.name+CHECK+'</b><em>'+b.who+'</em><p>'+b.text+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>???</b><em>'+b.who+'</em><p>'+b.hint+'</p></div>'}).join('')+'</div><h3>Lapisan batang</h3><div class="grid">'+lay+'</div>');
   nav.bigMap($('#bigMap'),P,cam.yaw,'hub');
   $('#sheet').querySelectorAll('[data-mv]').forEach(function(b){b.addEventListener('click',function(){$('#sheet').querySelectorAll('[data-mv]').forEach(function(x){x.classList.toggle('on',x===b)});nav.bigMap($('#bigMap'),P,cam.yaw,b.dataset.mv)})});
   $('#sheet').querySelectorAll('[data-go]').forEach(function(b){b.addEventListener('click',function(){pickTarget(+b.dataset.go)})});
@@ -906,7 +925,7 @@ setTimeout(function(){$('#loading').style.display='none'},700);
 /* link langsung ke satu objek: ?objek=harimau (tambah &kuis=1 untuk langsung ke kuis) */
 {const q=new URLSearchParams(location.search),id=q.get('objek'),i=id?HEROES.findIndex(function(h){return h.id===id}):-1;
   if(i>=0){const H=HEROES[i];P.x=H.x+4;P.z=H.z+5;P.y=heightAt(P.x,P.z);P.eyeS=0;cam.yaw=Math.atan2(4,5);terrain.update(P,true);doEnter(i);if(q.get('kuis')==='1')setTimeout(function(){if(mode==='dissect')startQuiz()},2600)}}
-if(DEBUG)window.__hi={fxr:function(){fxW.render(.016)},shareUrl:shareUrl,beh:beh,S:S,hero:function(i){const H=HEROES[i],o=heroObjs[i],a=AN.find(function(q){return q.hi===i});return {x:H.x,z:H.z,y:o.y,t:H.top,d:a?a.spec.hitR*2.6+0.6:9}},AN:AN,ids:function(){return HEROES.map(function(h){return h.id})},oasis:function(){return desert.oasis},sky:sky,setSky:setSky,setT:function(v){tDay=v},enter:function(i){doEnter(i)},enterFx:enterDissect,exit:exitDissect,select:select,P:P,cam:cam,startQuiz:startQuiz,openJournal:openJournal,renderer:renderer,world:world,veg:veg,sky:sky,applyQuality:applyQuality,setTime:function(t){tDay=t},look:function(i,d){const H=HEROES[i];d=d||11;const L=Math.hypot(H.x,H.z-2)||1;P.x=H.x+(0-H.x)/L*d;P.z=H.z+(2-H.z)/L*d;P.y=heightAt(P.x,P.z);cam.yaw=Math.atan2(P.x-H.x,P.z-H.z);cam.pitch=0.22},getMode:function(){return mode},nav:nav,h:heightAt,terrain:terrain,wcam:wcam,THREE:THREE,fx:function(){return [camFx&&camFx.t,camFx&&camFx.dir,dIntro&&dIntro.t]},ds:function(){return dState},fishW:fishW};
+if(DEBUG)window.__hi={water:water,fxr:function(){reflStep(.016);fxW.render(.016)},shareUrl:shareUrl,beh:beh,S:S,hero:function(i){const H=HEROES[i],o=heroObjs[i],a=AN.find(function(q){return q.hi===i});return {x:H.x,z:H.z,y:o.y,t:H.top,d:a?a.spec.hitR*2.6+0.6:9}},AN:AN,ids:function(){return HEROES.map(function(h){return h.id})},oasis:function(){return desert.oasis},sky:sky,setSky:setSky,setT:function(v){tDay=v},enter:function(i){doEnter(i)},enterFx:enterDissect,exit:exitDissect,select:select,P:P,cam:cam,startQuiz:startQuiz,openJournal:openJournal,renderer:renderer,world:world,veg:veg,sky:sky,applyQuality:applyQuality,setTime:function(t){tDay=t},look:function(i,d){const H=HEROES[i];d=d||11;const L=Math.hypot(H.x,H.z-2)||1;P.x=H.x+(0-H.x)/L*d;P.z=H.z+(2-H.z)/L*d;P.y=heightAt(P.x,P.z);cam.yaw=Math.atan2(P.x-H.x,P.z-H.z);cam.pitch=0.22},getMode:function(){return mode},nav:nav,h:heightAt,terrain:terrain,wcam:wcam,THREE:THREE,fx:function(){return [camFx&&camFx.t,camFx&&camFx.dir,dIntro&&dIntro.t]},ds:function(){return dState},fishW:fishW};
 
 let last=performance.now(),paused=false,edgeT=-99;
 /* suasana bioma: kabut, rona langit, dan nama wilayah saat berpindah */
@@ -928,11 +947,11 @@ function step(dt){
     sky.update(tDay,T,dt,{x:P.x,y:P.y+1.6,z:P.z},P.under);setClock();
     /* bidang jauh kamera mengikuti kabut: yang sudah tertutup kabut >99% tidak digambar sama sekali */
     {const fd=world.fog.density,fr=clamp(2.3/Math.max(fd,1e-4),110,quality==='hemat'?380:520);if(Math.abs(fr-wcam.far)>wcam.far*0.03){wcam.far=fr;wcam.updateProjectionMatrix();sky.skyK=Math.min(1,fr*0.92/900)}}
-    terrain.update(P);coastDeco.update(P);farm.update(P,T);rain.update(P);mtn.update(P);{const nt=1-sky.day;farmLife.update(P,T,dt);jungle.update(P,T,dt,nt);desert.update(P,T,dt);alpine.update(P,T,dt);coastLife.update(P,T);critters.update(P,T,dt);capungA.update(P,T,dt);capungB.update(P,T,dt);rainFx.update({x:P.x,y:P.y+1.6,z:P.z},T,sky.wx.rain*(1-smooth(84,98,P.y)),P.under)}updBiome(dt);veg.update(P,T,dt,cam.yaw,2*Math.atan(Math.tan(wcam.fov*Math.PI/360)*wcam.aspect));water.update(T,P);if(bush)bush.update(T);river.update(T);nav.update(dt,P,cam.yaw,T);
+    terrain.update(P);coastDeco.update(P);farm.update(P,T);rain.update(P);mtn.update(P);{const nt=1-sky.day;farmLife.update(P,T,dt);jungle.update(P,T,dt,nt);desert.update(P,T,dt);alpine.update(P,T,dt);coastLife.update(P,T);critters.update(P,T,dt);capungA.update(P,T,dt);capungB.update(P,T,dt);rainFx.update({x:P.x,y:P.y+1.6,z:P.z},T,sky.wx.rain*(1-smooth(84,98,P.y)),P.under,world.fog.color);wxStep(dt)}updBiome(dt);veg.update(P,T,dt,cam.yaw,2*Math.atan(Math.tan(wcam.fov*Math.PI/360)*wcam.aspect));water.update(T,P);if(bush)bush.update(T);river.update(T);nav.update(dt,P,cam.yaw,T);
     {const rd=riverInfo(P.x,P.z).d;const nb=function(x,z,r){return Math.pow(clamp(1-Math.hypot(P.x-x,P.z-z)/r,0,1),1.5)};audio.update(dt,{day:sky.day,world:true,under:P.under,river:Math.pow(clamp(1-rd/28,0,1),2),buzz:nb(BUNGA.specimen.x,BUNGA.specimen.z,9),shore:nb(BAKAU.specimen.x,BAKAU.specimen.z,16),log:nb(JAMUR.specimen.x,JAMUR.specimen.z,10),bio:bioW,rain:sky.wx.rain,surf:clamp(1-Math.abs(Math.hypot(P.x,P.z)-coastR(P.x,P.z))/60,0,1)})}
     /* Hemat: peta bayangan dirender ulang tiap 3 frame (matahari & kamera bayangan bergerak lambat) */
     shTick++;renderer.shadowMap.needsUpdate=quality==='tinggi'||shTick%3===0||!!camFx;
-    fxW.render(dt);
+    reflStep(dt);fxW.render(dt);
   }else{
     renderer.shadowMap.needsUpdate=true;
     D.update(dt,T,selected,hovered);

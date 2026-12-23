@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
 import { outerW, outerH, biomeAt, GLSL_WORLD, ISLAND_R } from './world.js';
+import { waveNormals, cellTex } from './atmo.js';
 import grassUrl from '../node_modules/@dgreenheck/ez-tree/src/app/public/grass.jpg';
 import dirtUrl from '../node_modules/@dgreenheck/ez-tree/src/app/public/dirt_color.jpg';
 import dirtNUrl from '../node_modules/@dgreenheck/ez-tree/src/app/public/dirt_normal.jpg';
@@ -181,19 +182,13 @@ export function buildTerrain(scene) {
   const dirtN = loadTex(dirtNUrl, false, 1);
   const mat = new THREE.MeshStandardMaterial({ map: grass, normalMap: dirtN, normalScale: new THREE.Vector2(0.55, 0.55), vertexColors: true, roughness: 0.96, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uDirt = { value: dirt }; sh.uniforms.uTime = terrainU.uTime;
+    sh.uniforms.uDirt = { value: dirt }; sh.uniforms.uTime = terrainU.uTime; sh.uniforms.uCell = { value: cellTex() };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMix; varying vec4 vMix; varying vec3 vWPt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vWPt = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         uniform sampler2D uDirt; uniform float uTime; varying vec4 vMix; varying vec3 vWPt;
-        float caust(vec2 p, float t){
-          vec2 q = p * 0.85; float c = 0.0;
-          for (int i = 0; i < 3; i++) {
-            q += vec2(sin(q.y * 1.7 + t * 0.9), cos(q.x * 1.3 - t * 0.7)) * 0.55;
-            c += abs(sin(q.x + q.y * 0.6 + t * 0.4));
-          }
-          return pow(1.0 - c / 3.0, 5.0) * 3.0;
-        }`)
+        uniform sampler2D uCell; float atmPud;
+        float caust(vec2 p, float t){ return min(texture2D(uCell, p * .19 + t * vec2(.018, .011)).r, texture2D(uCell, p.yx * vec2(-.16, .175) + t * vec2(-.013, .016)).r); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec4 g2 = texture2D(map, vMapUv * 0.23 + vec2(0.31, 0.67));
         diffuseColor.rgb = mix(diffuseColor.rgb, g2.rgb * 1.05, 0.38);
@@ -208,8 +203,23 @@ export function buildTerrain(scene) {
         { float uw = ${WATER.toFixed(2)} - vWPt.y;            // dasar air: lebih gelap-kehijauan + kaustik
           if (uw > 0.0) {
             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.45, 0.68, 0.64), clamp(uw * 0.55, 0.0, 1.0));
-            diffuseColor.rgb += caust(vWPt.xz * 1.6, uTime) * 0.12 * exp(-uw * 0.35) * vec3(0.75, 1.0, 0.92);
-          } }`);
+            diffuseColor.rgb += caust(vWPt.xz, uTime) * 0.22 * smoothstep(0., .35, uw) * exp(-uw * 0.3) * vec3(0.75, 1.0, 0.92) * min(1., max(uSunC.x, step(.1, fogDensity) * fogColor.g * 22.));
+          }
+          /* tanah lembap di garis air */
+          diffuseColor.rgb *= 1. - .38 * smoothstep(.38, .02, abs(uw + .12)) * step(uw, .3);
+          /* genangan di tempat datar saat dan sesudah hujan */
+          float flat0 = smoothstep(.962, .992, inverseTransformDirection(normalize(vNormal), viewMatrix).y);
+          float pn = atmN(vWPt.xz * .55) * .62 + atmN(vWPt.xz * 1.7 + 9.) * .26 + atmN(vWPt.xz * .13) * .22;
+          atmPud = smoothstep(1.02 - uAtm.x * .42, 1.10 - uAtm.x * .42, pn - .07 + vMix.x * .2) * flat0 * (1. - vMix.y * .85) * (1. - vMix.z) * step(uw, 0.) * smoothstep(.15, .5, uAtm.x);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .42 + vec3(.012, .011, .008), atmPud); }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec2 rr = atmRain(vWPt.xz * 1.6) * .5 * uAtm.z * exp(-length(vFogW) * .09); normal = normalize(mix(normal, (viewMatrix * vec4(normalize(vec3(-rr.x, 1., -rr.y)), 0.)).xyz, atmPud)); }`)
+      .replace('#include <opaque_fragment>', `
+        #ifdef USE_FOG
+        { vec3 vD = normalize(vFogW), nP = inverseTransformDirection(normal, viewMatrix); float fr = (.03 + .97 * pow(1. - clamp(-dot(vD, nP), 0., 1.), 5.)) * atmPud; vec3 rd = reflect(vD, nP); rd.y = abs(rd.y) + .03;
+          outgoingLight = mix(outgoingLight, atmSky(normalize(rd), 1.) * .72, fr); }
+        #endif
+        #include <opaque_fragment>`);
   };
   /* petak dibangun di sekitar pemain; tingkat detail menurun dengan jarak */
   const tiles = new Map(), group = new THREE.Group(); scene.add(group);
@@ -248,81 +258,9 @@ export function buildTerrain(scene) {
   };
 }
 
-/* normal map riak air (prosedural, bisa diulang) */
-function waterNormals() {
-  const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
-  const x = c.getContext('2d'), img = x.createImageData(N, N);
-  const h = new Float32Array(N * N);
-  const waves = [[3, 2, 1.0, 0.0], [5, -4, 0.7, 1.3], [-7, 6, 0.45, 2.1], [11, 9, 0.28, 0.7], [-14, 5, 0.2, 3.3]];
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    let v = 0; for (const w of waves) v += Math.sin((i * w[0] + j * w[1]) / N * TAU + w[3]) * w[2];
-    h[j * N + i] = v;
-  }
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const dx = h[j * N + (i + 1) % N] - h[j * N + (i + N - 1) % N], dy = h[((j + 1) % N) * N + i] - h[((j + N - 1) % N) * N + i];
-    let nx = -dx * 0.5, ny = -dy * 0.5, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
-    const k = (j * N + i) * 4; img.data[k] = (nx * 0.5 + 0.5) * 255; img.data[k + 1] = (ny * 0.5 + 0.5) * 255; img.data[k + 2] = (nz * 0.5 + 0.5) * 255; img.data[k + 3] = 255;
-  }
-  x.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(SIZE / 7, SIZE / 7); t.anisotropy = 8; return t;
-}
-export function buildWater(scene) {
-  const nm = waterNormals(); nm.repeat.set(1, 1);
-  const rip = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -99, 0)); let ri = 0;
-  const uni = { uTime: { value: 0 }, uWN: { value: nm }, uRip: { value: rip } };
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, metalness: 0.0, transparent: true, depthWrite: false, envMapIntensity: 1.5, side: THREE.DoubleSide });
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uni);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(position,1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-        varying vec3 vWP; uniform float uTime; uniform sampler2D uWN; uniform vec4 uRip[8];
-        vec3 ripple(vec2 p){ vec3 o = vec3(0.0);
-          for (int i = 0; i < 8; i++) { float age = uTime - uRip[i].z; if (age < 0.0 || age > 3.0) continue;
-            vec2 dv = p - uRip[i].xy; float d = length(dv) + 1e-4, R = 0.25 + age * 1.25;
-            float w = exp(-pow((d - R) * 4.0, 2.0)) * (1.0 - age / 3.0) * uRip[i].w;
-            o.xy += dv / d * sin((d - R) * 22.0) * w * 1.6; o.z += w; }
-          return o; }
-        ${GLSL_TERRAIN}
-        vec3 wNorm(vec2 p){
-          vec3 a = texture2D(uWN, p/7.0 + vec2(uTime*0.020, uTime*0.012)).xyz*2.-1.;
-          vec3 b = texture2D(uWN, vec2(p.y,-p.x)/3.1 + vec2(-uTime*0.028, uTime*0.019)).xyz*2.-1.;
-          vec3 c = texture2D(uWN, p/1.7 + vec2(uTime*0.05, -uTime*0.04)).xyz*2.-1.;
-          vec3 r = ripple(p);
-          return vec3(a.xy*0.55 + b.xy*0.45 + c.xy*0.22 + r.xy, r.z);
-        }`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        float wd = ${WATER.toFixed(2)} - tHeight(vWP.xz);   // kedalaman air di titik ini (m)
-        if (wd < -0.02) discard;
-        float dz = clamp(wd, 0.0, 4.0);
-        vec3 shallow = vec3(0.10, 0.34, 0.30), deep = vec3(0.012, 0.075, 0.105);
-        diffuseColor.rgb = mix(shallow, deep, 1.0 - exp(-dz * 0.55));
-        float aW = mix(0.10, 0.84, smoothstep(0.0, 1.4, dz));
-        vec3 wn0 = wNorm(vWP.xz);
-        float foam = (1.0 - smoothstep(0.0, 0.42, wd + (wn0.x + wn0.y) * 0.10 + 0.04*sin(uTime*1.3 + vWP.x*2.0)));
-        foam *= 0.55 + 0.45 * (texture2D(uWN, vWP.xz*0.35 + uTime*0.01).x);
-        foam += clamp(wn0.z, 0.0, 1.0) * 0.12;   // buih riak
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 0.95), clamp(foam, 0.0, 1.0) * 0.85);
-        diffuseColor.a = clamp(max(aW, foam * 0.95), 0.0, 1.0);
-        if (!gl_FrontFacing) { diffuseColor.rgb = vec3(0.10, 0.30, 0.32); diffuseColor.a = 0.88; }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { vec3 wn = wNorm(vWP.xz); float calm = 1.0 - clamp(foam, 0.0, 1.0) * 0.6;
-          vec3 nW = normalize(vec3(wn.x * 0.35 * calm, 1.0, wn.y * 0.35 * calm));
-          normal = normalize((viewMatrix * vec4(nW * (gl_FrontFacing ? 1.0 : -1.0), 0.0)).xyz); }`);
-  };
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), mat);
-  m.rotation.x = -Math.PI / 2; m.position.y = WATER; m.userData.noAO = true; scene.add(m);
-  return {
-    mesh: m,
-    update(T, P) { uni.uTime.value = T; terrainU.uTime.value = T; if (P) m.position.set(Math.round(P.x / 20) * 20, WATER, Math.round(P.z / 20) * 20); },
-    ripple(x, z, s) { rip[ri].set(x, z, uni.uTime.value, s); ri = (ri + 1) % rip.length; },
-  };
-}
-
 /* permukaan sungai: pita air mengikuti alur, normal map digeser searah arus */
 export function buildRiver(scene) {
-  const nm = waterNormals(); nm.repeat.set(1, 1);
+  const nm = waveNormals();
   const pos = [], uv = [], idx = [], cols = 5; let v = 0, n = 0;
   for (let i = 0; i < RIVER.length - 1; i++) {
     const a = RIVER[i], b = RIVER[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.ceil(L / 0.6);
@@ -335,22 +273,35 @@ export function buildRiver(scene) {
     }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  const uni = { uTime: { value: 0 } };
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, transparent: true, depthWrite: false, normalMap: nm, normalScale: new THREE.Vector2(0.45, 0.45), envMapIntensity: 1.4 });
+  const uni = { uTime: { value: 0 }, uWN: { value: nm }, uCell: { value: cellTex() } };
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12, transparent: true, depthWrite: false });
+  mat.defines.ATM_WET = '0.0';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(position,1.0)).xyz;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec2 vRU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(position,1.0)).xyz; vRU = uv;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWP; uniform float uTime;
+      varying vec3 vWP; varying vec2 vRU; uniform float uTime; uniform sampler2D uWN, uCell;
       ${GLSL_TERRAIN}`).replace('#include <map_fragment>', `#include <map_fragment>
       float dep = vWP.y - tHeight(vWP.xz);
       if (dep < -0.005) discard;
-      diffuseColor.rgb = mix(vec3(0.16, 0.36, 0.3), vec3(0.03, 0.14, 0.15), smoothstep(0.05, 0.55, dep));
-      float foam = (1.0 - smoothstep(0.0, 0.05, dep)) * 0.6;
-      foam += smoothstep(0.8, 1.0, sin(vWP.x * 3.1 + vWP.z * 2.3 - uTime * 4.0) * sin(vWP.z * 1.7 - uTime * 2.5)) * 0.15;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.92, 0.9), clamp(foam, 0.0, 1.0) * 0.6);
-      diffuseColor.a = clamp(mix(0.2, 0.82, smoothstep(0.0, 0.4, dep)) + foam * 0.2, 0.0, 1.0);`);
+      /* dua lapis riak bergeser ke hilir dengan laju berbeda, tengah lebih cepat daripada tepi */
+      vec2 fu = vec2(vRU.x * 1.9, vRU.y); float mid = 1. - abs(vRU.x - .5) * 1.4;
+      vec2 r1 = texture2D(uWN, fu * vec2(.5, .42) - vec2(0., uTime * .17)).xy * 2. - 1., r2 = texture2D(uWN, fu * 1.15 + vec2(.3, -uTime * .42)).xy * 2. - 1.;
+      vec2 slope = r1 * .2 + r2 * .2 * mid + atmRain(vWP.xz) * .5 * uAtm.z;
+      diffuseColor.rgb = mix(vec3(0.03, 0.12, 0.10), vec3(0.14, 0.27, 0.19), exp(-dep * 4.));
+      float lace = texture2D(uCell, fu * vec2(.8, .34) - vec2(0., uTime * .2) + r1 * .04).g;
+      float foam = smoothstep(.06, .0, dep) * .5 + smoothstep(.55, .95, lace) * smoothstep(.25, .8, r1.y * .5 + .5) * .5;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.92, 0.9), clamp(foam, 0.0, 1.0) * 0.7);
+      diffuseColor.a = clamp(mix(0.12, 0.8, 1. - exp(-dep * 5.)) + foam * 0.3, 0.0, 1.0);`)
+      .replace('#include <normal_fragment_maps>', 'vec3 nWat = normalize(vec3(-slope.x, 1., -slope.y)); normal = normalize((viewMatrix * vec4(nWat, 0.)).xyz);')
+      .replace('#include <opaque_fragment>', `
+        #ifdef USE_FOG
+        { vec3 vD = normalize(vWP - cameraPosition); float fres = .02 + .98 * pow(1. - clamp(-dot(vD, nWat), 0., 1.), 5.); vec3 rd = reflect(vD, nWat); rd.y = abs(rd.y) + .02;
+          outgoingLight = mix(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, atmSky(normalize(rd), 1.) * .8, fres) + min(reflectedLight.directSpecular, vec3(4.));
+          diffuseColor.a = max(diffuseColor.a, fres * .9); }
+        #endif
+        #include <opaque_fragment>`);
   };
   const m = new THREE.Mesh(g, mat); m.userData.noAO = true; m.receiveShadow = true; scene.add(m);
-  return { mesh: m, update(T) { uni.uTime.value = T; nm.offset.set(0, -T * 0.35); } };
+  return { mesh: m, update(T) { uni.uTime.value = T; } };
 }
