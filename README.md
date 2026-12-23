@@ -88,8 +88,13 @@ Karena hasil build berupa file statis, cukup:
 
 ## Kredit dan lisensi
 
+Pengetahuan Dunia (c) 2026 iLikHub. Boleh dimainkan dan dibagikan link-nya; tidak boleh disalin atau diunggah ulang tanpa izin. Selengkapnya di [LICENSE](LICENSE).
+
+Komponen pihak ketiga:
+
 - [three.js](https://threejs.org) (MIT).
 - [ez-tree](https://github.com/dgreenheck/ez-tree) oleh Daniel Greenheck (MIT, lihat `assets/EZ-TREE.LICENSE`): generator pohon, tekstur kulit kayu dan daun, tekstur rumput dan tanah, model batu dan bunga. Tekstur kulit kayu berasal dari Poly Haven (oak, willow) dan TextureCan (birch, pine); lihat sumber asli di README ez-tree sebelum dipakai secara komersial.
+- [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT).
 - Draco decoder dari three.js (Apache-2.0).
 
 Suara: angin, burung (siang), jangkrik (malam), dan meong kucing dibuat prosedural dengan Web Audio (src/audio.js), tanpa file aset. Tombol Suara di kanan atas untuk menyalakan atau mematikan.

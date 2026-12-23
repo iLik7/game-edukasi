@@ -2,6 +2,8 @@
   "name": "hutan-ilmu",
   "version": "0.2.0",
   "private": true,
+  "author": "iLikHub",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
