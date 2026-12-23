@@ -157,9 +157,9 @@ function lizards(scene, H, o) {
   const r = rng(o.seed || 7), m = new THREE.MeshStandardMaterial({ color: o.color, roughness: 0.7 }), list = [];
   const geo = o.geo || mergeGeometries([ellG([0.06, 0.04, 0.17], [0, 0.05, 0], 8), ellG([0.045, 0.035, 0.07], [0, 0.06, 0.2], 7), tubeG([[0, 0.04, -0.14], [0.03, 0.03, -0.3], [0, 0.02, -0.5]], 0.025, 8, 4), ...[[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => tubeG([[sx * 0.04, 0.04, sz * 0.09], [sx * 0.1, 0.03, sz * 0.12], [sx * 0.12, 0, sz * 0.08]], 0.012, 3, 3))].map(ni));
   for (const [x, z] of o.pts) { const me = new THREE.Mesh(geo, m); me.scale.setScalar(o.s || 1); scene.add(me); list.push({ me, x, z, hx: x, hz: z, tx: x, tz: z, wait: r() * 4 }); }
-  return { update(T, dt, show) { for (const q of list) { q.me.visible = show; if (!show) continue; if (q.wait > 0) { q.wait -= dt; if (q.wait <= 0) { const a = r() * TAU, d = 2 + r() * (o.R || 8); q.tx = q.hx + Math.cos(a) * d; q.tz = q.hz + Math.sin(a) * d; } }
-    else { const dx = q.tx - q.x, dz = q.tz - q.z, L = Math.hypot(dx, dz), sp = (o.speed || 3) * dt; if (L < sp) { q.wait = 1.5 + r() * 5; } else { q.x += dx / L * sp; q.z += dz / L * sp; q.me.rotation.y = Math.atan2(dx, dz) + Math.sin(T * 30) * 0.25; } }
-    q.me.position.set(q.x, H(q.x, q.z) + 0.01, q.z); } } };
+  return { update(T, dt, show) { for (const q of list) { q.me.visible = show; if (!show) continue; let mv = 0; if (q.wait > 0) { q.wait -= dt; if (q.wait <= 0) { const a = r() * TAU, d = 2 + r() * (o.R || 8); q.tx = q.hx + Math.cos(a) * d; q.tz = q.hz + Math.sin(a) * d; } }
+    else { const dx = q.tx - q.x, dz = q.tz - q.z, L = Math.hypot(dx, dz), sp = (o.speed || 3) * dt; if (L < sp) { q.wait = 1.5 + r() * 5; } else { q.x += dx / L * sp; q.z += dz / L * sp; q.me.rotation.y = Math.atan2(dx, dz) + (o.hop ? 0 : Math.sin(T * 14) * 0.12); q.hp = (q.hp || 0) + dt * 4.2; mv = 1; } }
+    const hy = o.hop && mv ? Math.abs(Math.sin(q.hp * Math.PI / 2)) * o.hop * (o.s || 1) : 0; q.me.rotation.x = o.hop && mv ? -0.3 * Math.cos(q.hp * Math.PI) * 0.6 : 0; q.me.position.set(q.x, H(q.x, q.z) + 0.01 + hy, q.z); } } };
 }
 
 /* ===================== PETERNAKAN ===================== */
@@ -334,16 +334,13 @@ export function buildAlpineLife(scene, H, o) {
 }
 
 
-/* ===================== MAMALIA KECIL LATAR (tupai, monyet) ===================== */
+/* ===================== MAMALIA KECIL LATAR (tupai) ===================== */
 const tupaiGeo = () => mergeGeometries([ellG([0.06, 0.06, 0.12], [0, 0.08, 0], 8), ellG([0.045, 0.045, 0.055], [0, 0.12, 0.12], 8), ...[1, -1].map((sd) => ellG([0.012, 0.025, 0.01], [sd * 0.025, 0.17, 0.12], 5)),
   tubeG([[0, 0.08, -0.1], [0, 0.18, -0.2], [0, 0.3, -0.18], [0, 0.34, -0.1]], 0.045, 10, 6), ...[[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => ellG([0.015, 0.04, 0.015], [sx * 0.04, 0.03, sz * 0.06], 5))].map(ni));
-const monyetGeo = () => mergeGeometries([ellG([0.13, 0.16, 0.2], [0, 0.32, -0.02], 10), ellG([0.1, 0.1, 0.1], [0, 0.48, 0.18], 10), ellG([0.05, 0.04, 0.05], [0, 0.45, 0.27], 6),
-  ...[1, -1].flatMap((sd) => [tubeG([[sd * 0.1, 0.38, 0.12], [sd * 0.13, 0.2, 0.16], [sd * 0.12, 0.02, 0.18]], 0.035, 6, 5), tubeG([[sd * 0.1, 0.25, -0.15], [sd * 0.14, 0.15, -0.05], [sd * 0.12, 0.02, -0.12]], 0.045, 6, 5)]),
-  tubeG([[0, 0.3, -0.2], [0, 0.2, -0.4], [0, 0.25, -0.65], [0, 0.4, -0.75]], 0.025, 12, 4)].map(ni));
 export function buildCritters(scene, H, o) {
   const G = new THREE.Group(); scene.add(G); const r = rng(9191), packs = [];
   for (const p of o.packs) { const ok = (x, z) => H(x, z) > o.WATER + 0.3 && away(o.avoid || [], x, z, 1) && (!p.biome || biomeAt(x, z)[p.biome] > 0.6); const pts = scatter(r, p.n, p.x, p.z, p.R, ok, 10);
-    packs.push({ p, L: lizards(G, H, { geo: p.kind === 'monyet' ? monyetGeo() : tupaiGeo(), pts, color: p.color, s: p.s || 1, speed: p.speed || 3, R: p.wander || 6, seed: p.seed || 31 }) }); }
+    packs.push({ p, L: lizards(G, H, { geo: tupaiGeo(), hop: 0.09, pts, color: p.color, s: p.s || 1, speed: p.speed || 3, R: p.wander || 6, seed: p.seed || 31 }) }); }
   return { update(P, T, dt) { for (const k of packs) { const show = Math.hypot(P.x - k.p.x, P.z - k.p.z) < k.p.R + 90; k.L.update(T, dt, show); } } };
 }
 
