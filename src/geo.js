@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { roomEnv } from './env.js';
+import { matTanah } from './botani.js';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
 
 /* GEOLOGI dan HIDROLOGI: profil tanah, siklus batuan, dan diorama siklus air (dengan sungai).
@@ -33,7 +34,7 @@ export function stage(renderer, bg, pedR = 4.6, pedY = -0.15) {
   const key = new THREE.DirectionalLight(0xfff1dc, 2.5); key.position.set(5, 10, 7); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
   const sc = key.shadow.camera; sc.left = -9; sc.right = 9; sc.top = 9; sc.bottom = -9; sc.near = 1; sc.far = 40; key.shadow.bias = -0.0005; key.shadow.normalBias = 0.03; scene.add(key);
   const rim = new THREE.DirectionalLight(0x9fd6ff, 1.0); rim.position.set(-6, 3, -5); scene.add(rim);
-  if (pedR) { const ped = new THREE.Mesh(new THREE.CylinderGeometry(pedR, pedR + 0.2, 0.3, 64), new THREE.MeshStandardMaterial({ color: C(0.32, 0.28, 0.24), roughness: 0.95 })); ped.position.y = pedY; ped.receiveShadow = true; scene.add(ped); }
+  if (pedR) { const ped = new THREE.Mesh(new THREE.CylinderGeometry(pedR, pedR + 0.2, 0.3, 64), matTanah(2.2, 2.2, { color: C(0.84, 0.81, 0.78) })); ped.position.y = pedY; ped.userData.noAO = true; ped.receiveShadow = true; scene.add(ped); }
   const layerMeshes = [], ent = {};
   const reg = (id, m) => { (ent[id] || (ent[id] = { mats: [], meshes: [] })); const ms = [].concat(m.material); for (const mm of ms) if (!ent[id].mats.includes(mm)) ent[id].mats.push(mm); ent[id].meshes.push(m); m.userData.layer = id; layerMeshes.push(m); };
   const add = (id, mesh, parent = scene) => { mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh); reg(id, mesh); return mesh; };
@@ -55,7 +56,7 @@ export function stage(renderer, bg, pedR = 4.6, pedY = -0.15) {
         if (extra.tick) extra.tick(dt, T, state);
         runFlows(dt, state);
         for (const id in ent) { const dim = selected && selected !== id ? 1 : 0; k[id] += (dim - k[id]) * Math.min(1, dt * 8); const glow = selected === id ? 0.16 : (hovered === id ? 0.08 : 0);
-          for (const m of ent[id].mats) { if (!m.userData.base) continue; m.color.copy(m.userData.base).lerp(dimC, k[id] * 0.5); if (m.emissive && !m.userData.keepEmi) m.emissive.copy(m.userData.base).multiplyScalar(glow); } }
+          for (const m of ent[id].mats) { if (!m.userData.base) continue; m.color.copy(m.userData.base).lerp(dimC, k[id] * 0.5); if (m.emissive && !m.userData.keepEmi) m.emissive.copy(m.userData.base).multiplyScalar(m.vertexColors || m.map ? glow * 0.3 : glow); } }
       },
     }, extra.api || {});
   };
