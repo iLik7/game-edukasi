@@ -39,6 +39,7 @@ import SP_BUAYA from './species/buaya.js';
 import SP_KALONG, { KALONG as KALONG_ST } from './species/kalong.js';
 import SP_FENNEC from './species/fennec.js';
 import SP_KALAJENGKING from './species/kalajengking.js';
+import { SP_BIAWAK, SP_KADAL } from './species/latar.js';
 import { createWildlife } from './wildlife.js';
 import { ORANGUTAN, TARSIUS } from './objects/primata.js';
 import { SP_ORANGUTAN, SP_TARSIUS, SP_MONYET } from './species/primata.js';
@@ -214,7 +215,7 @@ const veg=await buildVegetation({scene:world,heroes:TREES,grassClear:[{x:288,z:4
 const heroObjs=veg.heroObjs,heroHits=veg.heroHits;
 function penOf(id){return id==='sapi'||id==='kambing'||id==='domba'?PADDOCK:id==='ayam'?COOP:null}
 /* hewan besar butuh ruang: jalur dan titik awalnya diberi jarak lebih dari batang pohon */
-const ROOM={gajah:2.3,badak:1.7};
+const ROOM={gajah:2.3,badak:1.7,biawak:0.8,kadal:0.3,monyet:0.5};
 function envOf(id){const m=ROOM[id];return{heightAt:heightAt,WATER:WATER,blocked:m?function(x,z){return blocked(x,z,m)}:blocked}}
 function roomy(id,x,z){const m=ROOM[id];if(m)for(let i=0;i<160;i++){const r=0.22*Math.sqrt(i)*4,a=i*2.4,X=x+Math.cos(a)*r,Z=z+Math.sin(a)*r;if(!blocked(X,Z,m+0.4)&&heightAt(X,Z)>WATER+0.5)return{x:X,z:Z}}return{x:x,z:z}}
 /* hewan di dunia: dijadwalkan setelah pohon supaya tag, prompt, dan klik memakai jalur yang sama */
@@ -324,12 +325,20 @@ let zoomT=1,zoomC=1;
 function zoomBy(f){zoomT=clamp(zoomT*f,0.3,1.15)}
 /* perilaku hewan: mengendap, lari, menukik, mengikuti induk */
 let spdNow=0;
-/* kawanan monyet ekor panjang: fauna latar dengan rangka gerak penuh, menjaga jarak dari pemain */
-const troop=[[-262,4],[-258,8],[-265,9],[-254,-4],[-22,150],[-17,154]].map(function(p,i){return buildWorldAnimal(world,envOf('monyet'),SP_MONYET,roomy('monyet',p[0],p[1]),4100+i*37)});
-function troopStep(dt,T){for(const w of troop){const d=Math.hypot(w.x-P.x,w.z-P.z);w.group.visible=d<62;if(!w.group.visible)continue;
-  if(d<4.5&&!w.cmd){const a=Math.atan2(w.z-P.z,w.x-P.x);for(let k=0;k<7;k++){const b=a+(k%2?1:-1)*k*0.3,x=w.x+Math.cos(b)*7,z=w.z+Math.sin(b)*7;if(!blocked(x,z,0.8)&&heightAt(x,z)>WATER+0.4){w.cmd={x:x,z:z,speed:2.6,tag:'jauh'};w.lari=4;break}}}
+/* FAUNA LATAR dengan rangka gerak penuh (tidak dibedah): monyet, biawak, kadal gurun. Menjaga jarak dari pemain.
+   vis = jarak tampak, dekat = jarak mulai lari, v = kecepatan lari */
+const LATAR=[{id:'monyet',spec:SP_MONYET,vis:62,dekat:4.5,v:2.6,at:[[-262,4],[-258,8],[-265,9],[-254,-4],[-22,150],[-17,154]]},
+  {id:'biawak',spec:SP_BIAWAK,vis:46,dekat:4,v:2.2,at:[[-246,-52],[-250,34],[-282,14]]},
+  {id:'kadal',spec:SP_KADAL,teduh:[0.52,0.26],vis:22,dekat:2.6,v:2.4,at:[[132,228],[126,236],[166,220],[170,226],[205,240],[98,190]]}];
+/* bayangan sentuh lembut untuk hewan kecil: peta bayangan terlalu kasar untuk badan setipis ini */
+const teduhG=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),teduhM=(function(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,2,32,32,31);g.addColorStop(0,'rgba(0,0,0,.85)');g.addColorStop(.5,'rgba(0,0,0,.5)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-80})})();
+const tdU=new THREE.Vector3(0,1,0),tdN=new THREE.Vector3(),tdQ=new THREE.Quaternion();
+const troop=[];LATAR.forEach(function(L,j){L.at.forEach(function(p,i){const w=buildWorldAnimal(world,envOf(L.id),L.spec,roomy(L.id,p[0],p[1]),4100+j*501+i*37);w.L=L;if(L.teduh){const t=new THREE.Mesh(teduhG,teduhM);t.scale.set(L.teduh[0],1,L.teduh[1]);t.renderOrder=1;world.add(t);w.teduh=t}troop.push(w)})});
+function troopStep(dt,T){for(const w of troop){const L=w.L,d=Math.hypot(w.x-P.x,w.z-P.z);w.group.visible=d<L.vis;if(w.teduh)w.teduh.visible=w.group.visible;if(!w.group.visible)continue;
+  if(d<L.dekat&&!w.cmd){const a=Math.atan2(w.z-P.z,w.x-P.x);for(let k=0;k<7;k++){const b=a+(k%2?1:-1)*k*0.3,x=w.x+Math.cos(b)*L.dekat*1.5,z=w.z+Math.sin(b)*L.dekat*1.5;if(!blocked(x,z,0.8)&&heightAt(x,z)>WATER+0.4){w.cmd={x:x,z:z,speed:L.v,tag:'jauh'};w.lari=4;break}}}
   if(w.cmd){w.lari-=dt;if(w.cmd.done||w.lari<=0||Math.hypot(w.cmd.x-w.x,w.cmd.z-w.z)<0.6)w.cmd=null}
-  w.update(dt,T,P)}}
+  w.update(dt,T,P);
+  if(w.teduh){const e=0.25,h0=heightAt(w.x,w.z);tdN.set(heightAt(w.x-e,w.z)-heightAt(w.x+e,w.z),2*e,heightAt(w.x,w.z-e)-heightAt(w.x,w.z+e)).normalize();w.teduh.position.set(w.x,h0+0.015,w.z);w.teduh.quaternion.setFromUnitVectors(tdU,tdN).multiply(tdQ.setFromAxisAngle(tdU,w.yaw))}}}
 const life=createWildlife({scene:world,heightAt:heightAt,WATER:WATER,addObs:addObs,night:function(){return 1-smooth(0.12,0.4,sky.day)},sfx:function(k,x,z){const d=Math.hypot(x-P.x,z-P.z);if(d<26)audio.wild(k,Math.max(0.12,1-d/26))}});
 const beh=createBehavior({life:life,scene:world,AN:AN,heightAt:heightAt,WATER:WATER,blocked:blocked,
   splashAt:function(x,z,d){splash.splash(x,z,16,0.7);water.ripple(x,z,0.8);if(d<25)audio.splash(0,Math.max(0.15,1-d/25))},

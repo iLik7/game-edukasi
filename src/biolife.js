@@ -123,40 +123,70 @@ function rockCapGeo(r, snow) { const s = 1, P = [paint(new THREE.DodecahedronGeo
 function edelweisBaked(r, s) { const e = edelweissGeo(r, s); return bake([paint(e.leaves, C(0.55, 0.6, 0.53)), paint(e.stems, C(0.55, 0.6, 0.5)), paint(e.bracts, C(0.95, 0.95, 0.9)), paint(e.discs, C(0.9, 0.75, 0.3))]); }
 
 /* ===================== FAUNA LATAR ===================== */
-/* kawanan burung yang berputar di udara (sayap mengepak atau melayang) */
+/* ----- alat bentuk fauna latar: warna per titik, badan meruncing ----- */
+const tint = (g, f) => { g = ni(g); const p = g.attributes.position, c = new Float32Array(p.count * 3), v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { const k = typeof f === 'function' ? f(v.fromBufferAttribute(p, i)) : f; c[i * 3] = k.r; c[i * 3 + 1] = k.g; c[i * 3 + 2] = k.b; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
+/* tabung berjari-jari berubah sepanjang lintasan; sx, sy = lebar dan tinggi penampang */
+function loft(pts, rad, seg = 14, rn = 8, sx = 1, sy = 1) {
+  const cv = new THREE.CatmullRomCurve3(pts.map((q) => V(...q))), fr = cv.computeFrenetFrames(seg), g = new THREE.BufferGeometry(), P = [], ix = [];
+  for (let i = 0; i <= seg; i++) { const c = cv.getPointAt(i / seg), R = rad(i / seg), t = fr.tangents[i], a = V(1, 0, 0).addScaledVector(t, -t.x).normalize(), b = t.clone().cross(a); for (let k = 0; k < rn; k++) { const w = k / rn * TAU, x = Math.cos(w) * R * sx, y = Math.sin(w) * R * sy; P.push(c.x + a.x * x + b.x * y, c.y + a.y * x + b.y * y, c.z + a.z * x + b.z * y); } }
+  for (let i = 0; i < seg; i++) for (let k = 0; k < rn; k++) { const a = i * rn + k, b = i * rn + (k + 1) % rn; ix.push(a, b, a + rn, b, b + rn, a + rn); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(ix); g.computeVertexNormals(); return g;
+}
+/* kawanan burung yang berputar di udara. Bentuk dan warna per jenis:
+   layang = layang-layang (punggung biru tua, dada karat, perut pucat, ekor bercabang), camar (mantel abu, ujung sayap hitam),
+   bangkai = pemakan bangkai (kepala botak pucat, ujung sayap berjari), hutan = burung hijau kecil */
+const JENIS = {
+  layang: { top: [0.05, 0.07, 0.16], under: [0.78, 0.72, 0.64], tip: [0.03, 0.03, 0.06], dada: [0.42, 0.14, 0.06], beak: [0.04, 0.04, 0.04], span: 1.0, root: 0.13, sweep: 0.42, fork: 1, fat: 0.085, len: 0.33, bl: 0.05 },
+  camar: { top: [0.42, 0.46, 0.5], under: [0.9, 0.9, 0.9], tip: [0.03, 0.03, 0.035], head: [0.92, 0.92, 0.92], beak: [0.85, 0.5, 0.08], span: 1.15, root: 0.14, sweep: 0.26, fork: 0, fat: 0.1, len: 0.36, bl: 0.11 },
+  bangkai: { top: [0.13, 0.085, 0.055], under: [0.2, 0.14, 0.1], tip: [0.03, 0.025, 0.02], head: [0.62, 0.42, 0.36], beak: [0.25, 0.22, 0.2], span: 1.1, root: 0.21, sweep: 0.05, fork: 0, finger: 1, fat: 0.12, len: 0.34, bl: 0.09 },
+  hutan: { top: [0.2, 0.42, 0.18], under: [0.5, 0.55, 0.16], tip: [0.04, 0.09, 0.05], beak: [0.5, 0.12, 0.05], span: 0.75, root: 0.14, sweep: 0.14, fork: 0, fat: 0.095, len: 0.3, bl: 0.07 },
+};
+const birdMat = () => birdMat.m || (birdMat.m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }));
+function birdGeo(kind, s) {
+  const J = JENIS[kind], top = C(...J.top), und = C(...J.under), tip = C(...J.tip), hd = C(...(J.head || J.top)), L = J.len, F = J.fat;
+  const body = tint(loft([[0, 0, -L], [0, 0, -L * 0.4], [0, 0, L * 0.35], [0, 0.015, L * 0.8], [0, 0.03, L * 1.12]], (t) => F * Math.max(0.1, Math.pow(Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.78)), 0.8)) * (t > 0.75 ? 1 - (t - 0.75) * 0.9 : 1), 16, 9, 1, 0.92), (v) => (v.z > L * 0.72 ? (J.dada && v.y < 0.02 ? C(...J.dada) : hd) : v.y < -F * 0.12 ? und : top).clone());
+  const zH = L * 1.12, head = tint(ellG([F * 0.62, F * 0.62, F * 0.78], [0, 0.032, zH], 9), (v) => (J.dada && v.y < 0.03 ? C(...J.dada) : hd)), beak = tint(new THREE.ConeGeometry(F * 0.2, J.bl, 6).rotateX(Math.PI / 2 + 0.12).translate(0, 0.022, zH + F * 0.7 + J.bl * 0.42), C(...J.beak));
+  const eyes = [1, -1].map((d) => tint(ellG([F * 0.12, F * 0.12, F * 0.12], [d * F * 0.5, 0.05, zH + F * 0.32], 5), C(0.01, 0.01, 0.01)));
+  /* ekor: bercabang atau kipas */
+  const tl = []; for (let k = 0; k < 7; k++) { const u = k / 6 * 2 - 1, w = J.fork ? 0.12 : 0.15, z = J.fork ? -0.2 - Math.abs(u) * 0.2 : -0.24 - (1 - u * u) * 0.04; tl.push([u * 0.035, -L * 0.85, u * w, -L * 0.85 + z]); }
+  const tp = [], tx = []; tl.forEach(([a, b, c, d]) => tp.push(a, 0.01, b, c, 0, d)); for (let k = 0; k < 6; k++) tx.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2);
+  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); tg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(28), 2)); tg.setIndex(tx); tg.computeVertexNormals();
+  const tail = tint(tg, kind === 'camar' ? und : top);
+  /* sayap: melengkung ke atas di pangkal lalu turun ke ujung, menyapu ke belakang, warna ujung berbeda */
+  const N = 18, M = 3, wp = [], wx = [], wc = []; for (let i = 0; i <= N; i++) { const u = i / N, x = u * J.span, fing = J.finger && u > 0.72 ? (i % 2 ? 0.45 : 1) : 1, ch = J.root * (J.finger ? 1 - 0.25 * u * u : 1 - 0.86 * Math.pow(u, 1.5)) * (u > 0.94 && !J.finger ? 0.5 : 1), lead = 0.11 + 0.05 * Math.sin(u * Math.PI) - J.sweep * u * u;
+    for (let k = 0; k <= M; k++) { const q = k / M; wp.push(x, 0.035 + 0.06 * Math.sin(u * Math.PI * 0.8) - 0.03 * u * u - 0.012 * q * q, lead - q * ch * 1.9 * fing); const m = smooth(J.finger ? 0.45 : 0.7, J.finger ? 0.8 : 0.84, u + (q - 0.5) * 0.12), cc = top.clone().lerp(tip, m); if (kind === 'camar' && q > 0.8 && u < 0.7) cc.copy(und); wc.push(cc.r, cc.g, cc.b); } }
+  for (let i = 0; i < N; i++) for (let k = 0; k < M; k++) { const a = i * (M + 1) + k, b = a + M + 1; wx.push(a, a + 1, b, a + 1, b + 1, b); }
+  const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wing.setAttribute('color', new THREE.Float32BufferAttribute(wc, 3)); wing.setIndex(wx); wing.computeVertexNormals();
+  return { body: mergeGeometries([body, head, beak, ...eyes, tail]).scale(s, s, s), wing: wing.scale(s, s, s) };
+}
 function flock(scene, o) {
-  const G = new THREE.Group(); scene.add(G); const birds = [], r = rng(o.seed || 1);
-  const bm = new THREE.MeshStandardMaterial({ color: o.color, roughness: 0.8, side: THREE.DoubleSide });
-  /* siluet per jenis: layang-layang (sayap runcing menyapu ke belakang, ekor bercabang), pelayang besar (sayap lebar berjari, ekor kipas), burung kecil */
-  const s = o.size || 1, K = o.kind || 'small', sh = new THREE.Shape();
-  if (K === 'swallow') { sh.moveTo(0, 0.12); sh.quadraticCurveTo(0.5, 0.1, 1.0, -0.35); sh.lineTo(0.95, -0.4); sh.quadraticCurveTo(0.45, -0.12, 0, -0.08); }
-  else if (K === 'soar') { sh.moveTo(0, 0.16); sh.lineTo(0.75, 0.14); for (let k = 0; k < 5; k++) { const z0 = 0.12 - k * 0.07; sh.lineTo(1.0 + (k % 2 ? 0 : 0.06), z0 - 0.02); sh.lineTo(0.82, z0 - 0.05); } sh.lineTo(0.7, -0.2); sh.lineTo(0, -0.18); }
-  else { sh.moveTo(0, 0.1); sh.quadraticCurveTo(0.55, 0.1, 0.8, -0.05); sh.quadraticCurveTo(0.45, -0.16, 0, -0.12); }
-  const wingG = new THREE.ShapeGeometry(sh, 4).scale(s, s, s).rotateX(Math.PI / 2);
-  const tailSh = new THREE.Shape(); if (K === 'swallow') { tailSh.moveTo(-0.04, 0); tailSh.lineTo(-0.16, -0.42); tailSh.lineTo(0, -0.22); tailSh.lineTo(0.16, -0.42); tailSh.lineTo(0.04, 0); } else { tailSh.moveTo(-0.05, 0); tailSh.lineTo(K === 'soar' ? -0.16 : -0.09, -0.3); tailSh.lineTo(K === 'soar' ? 0.16 : 0.09, -0.3); tailSh.lineTo(0.05, 0); }
-  const tailG = new THREE.ShapeGeometry(tailSh).scale(s, s, s).rotateX(Math.PI / 2).translate(0, 0, -0.3 * s);
+  const G = new THREE.Group(); G.name = 'kawanan'; scene.add(G); const birds = [], r = rng(o.seed || 1), g = birdGeo(o.kind, o.size || 1), bm = birdMat();
   for (let i = 0; i < o.n; i++) {
-    const b = new THREE.Group(), body = new THREE.Mesh(mergeGeometries([ellG([0.1 * s, 0.09 * s, 0.34 * s], [0, 0, 0], 6), ellG([0.08 * s, 0.08 * s, 0.09 * s], [0, 0.03 * s, 0.33 * s], 6)].map(ni)), bm), wl = new THREE.Mesh(wingG, bm), wr = new THREE.Mesh(wingG, bm); wr.scale.x = -1;
-    b.add(body, wl, wr, new THREE.Mesh(tailG, bm)); G.add(b); birds.push({ b, wl, wr, ph: r() * TAU, rad: o.R * (0.5 + r() * 0.5), h: o.h + r() * (o.hv || 6), sp: (o.sp || 0.15) * (0.8 + r() * 0.4) * (r() < 0.5 ? 1 : -1), off: V((r() - 0.5) * 10, 0, (r() - 0.5) * 10) });
+    const b = new THREE.Group(), wl = new THREE.Mesh(g.wing, bm), wr = new THREE.Mesh(g.wing, bm); wr.scale.x = -1; b.rotation.order = 'YXZ';
+    b.add(new THREE.Mesh(g.body, bm), wl, wr); G.add(b); birds.push({ b, wl, wr, ph: r() * TAU, rad: o.R * (0.5 + r() * 0.5), h: o.h + r() * (o.hv || 6), sp: (o.sp || 0.15) * (0.8 + r() * 0.4) * (r() < 0.5 ? 1 : -1), off: V((r() - 0.5) * 10, 0, (r() - 0.5) * 10) });
   }
-  return { G, update(T, show) { G.visible = show; if (!show) return; for (const q of birds) { const a = q.ph + T * q.sp, x = o.x + q.off.x + Math.cos(a) * q.rad, z = o.z + q.off.z + Math.sin(a) * q.rad; q.b.position.set(x, q.h + Math.sin(T * 0.5 + q.ph) * 1.5, z); q.b.rotation.y = -a + (q.sp > 0 ? 0 : Math.PI); q.b.rotation.z = (q.sp > 0 ? -1 : 1) * 0.25;
-    const fl = o.glide ? (Math.sin(T * 0.4 + q.ph) > 0.7 ? Math.sin(T * 9 + q.ph) * 0.5 : 0.08) : Math.sin(T * (o.flap || 11) + q.ph) * 0.6; q.wl.rotation.z = fl; q.wr.rotation.z = -fl; } } };
+  return { G, update(T, show) { G.visible = show; if (!show) return; for (const q of birds) { const a = q.ph + T * q.sp, x = o.x + q.off.x + Math.cos(a) * q.rad, z = o.z + q.off.z + Math.sin(a) * q.rad; q.b.position.set(x, q.h + Math.sin(T * 0.5 + q.ph) * 1.5, z); q.b.rotation.y = -a + (q.sp > 0 ? 0 : Math.PI); q.b.rotation.x = -Math.cos(T * 0.5 + q.ph) * 0.12; q.b.rotation.z = (q.sp > 0 ? -1 : 1) * 0.25;
+    /* mengepak beberapa kali lalu meluncur, bukan mengepak terus dengan irama tetap */
+    const k = o.glide ? smooth(0.55, 0.8, Math.sin(T * 0.4 + q.ph)) : smooth(-0.75, -0.35, Math.sin(T * 0.9 + q.ph * 3)), fl = lerp(0.07, Math.sin(T * (o.flap || (o.glide ? 6 : 11)) + q.ph) * (o.glide ? 0.42 : 0.6) + 0.08, k); q.wl.rotation.z = fl; q.wr.rotation.z = -fl; } } };
 }
-/* kuntul (burung bangau putih kecil) berdiri di sawah, sesekali mematuk */
+/* kuntul kecil (Egretta garzetta) berdiri di sawah: paruh dan kaki hitam, jari kaki kuning, leher huruf S, sesekali mematuk */
 function egrets(scene, H, pts) {
-  const wm = new THREE.MeshStandardMaterial({ color: C(0.96, 0.96, 0.94), roughness: 0.7 }), km = new THREE.MeshStandardMaterial({ color: C(0.12, 0.12, 0.12) }), ym = new THREE.MeshStandardMaterial({ color: C(0.9, 0.75, 0.2) });
-  const list = pts.map(([x, z, y], i) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = i * 1.7; scene.add(g);
-    g.add(new THREE.Mesh(ellG([0.12, 0.13, 0.3], [0, 0.62, 0], 8), wm), new THREE.Mesh(mergeGeometries([new THREE.CylinderGeometry(0.008, 0.008, 0.5, 4).translate(0.04, 0.27, 0), new THREE.CylinderGeometry(0.008, 0.008, 0.5, 4).translate(-0.04, 0.27, 0)]), km));
-    const neck = new THREE.Group(); neck.position.set(0, 0.68, 0.22); g.add(neck);
-    neck.add(new THREE.Mesh(tubeG([[0, 0, 0], [0, 0.18, 0.02], [0, 0.3, 0.08]], 0.03, 8, 5), wm), new THREE.Mesh(ellG([0.05, 0.05, 0.07], [0, 0.32, 0.1], 7), wm), new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.14, 5).rotateX(Math.PI / 2).translate(0, 0.31, 0.2), ym));
-    return { g, neck, ph: i * 2.3 }; });
-  return { update(T) { for (const q of list) { const c = (T * 0.25 + q.ph) % 6; q.neck.rotation.x = c < 0.8 ? Math.sin(c / 0.8 * Math.PI) * 1.3 : Math.sin(T * 1.5 + q.ph) * 0.05; } } };
+  const W = C(0.9, 0.9, 0.88), K = C(0.03, 0.03, 0.03), Y = C(0.75, 0.6, 0.08), m = birdMat();
+  const body = mergeGeometries([tint(loft([[0, 0.52, -0.36], [0, 0.57, -0.22], [0, 0.63, 0], [0, 0.7, 0.17], [0, 0.74, 0.24]], (t) => 0.012 + 0.098 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.04 + t * 0.86)), 0.9), 18, 12, 0.85, 1), (v) => W.clone().multiplyScalar(0.86 + 0.14 * smooth(0.5, 0.68, v.y))),
+    ...[1, -1].map((d) => tint(loft([[d * 0.055, 0.7, 0.13], [d * 0.088, 0.65, 0], [d * 0.07, 0.57, -0.2], [d * 0.02, 0.51, -0.38]], (t) => 0.075 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.85)), 0.7) + 0.004, 12, 8, 0.3, 1), (v) => W.clone().multiplyScalar(0.93))),
+    ...[1, -1].flatMap((d) => { const f = d > 0 ? 0.03 : -0.02; return [tint(loft([[d * 0.04, 0.58, 0], [d * 0.042, 0.33, -0.03 + f], [d * 0.042, 0.3, -0.03 + f], [d * 0.042, 0.02, 0.02 + f]], (t) => (t < 0.3 ? 0.02 - t * 0.035 : 0.0085) + (Math.abs(t - 0.48) < 0.06 ? 0.004 : 0), 14, 6), K), ...[-0.5, 0, 0.5, 3.1].map((a) => tint(loft([[d * 0.042, 0.014, 0.02 + f], [d * 0.042 + Math.sin(a) * 0.075, 0.006, 0.02 + f + Math.cos(a) * 0.075]], () => 0.006, 2, 4), Y))]; })]);
+  const headG = mergeGeometries([tint(loft([[0, 0, -0.04], [0, 0.03, 0.06], [0, 0.12, 0.085], [0, 0.2, 0.03], [0, 0.28, 0.0], [0, 0.345, 0.04], [0, 0.352, 0.1]], (t) => 0.05 * (1 - t) * (1 - t) + 0.023 + 0.008 * smooth(0.82, 0.97, t), 26, 9), W), tint(ellG([0.029, 0.028, 0.048], [0, 0.353, 0.1], 10), W),
+    tint(loft([[0, 0.352, 0.135], [0, 0.345, 0.2], [0, 0.335, 0.27]], (t) => 0.0125 * (1 - t) + 0.002, 6, 6), K), tint(ellG([0.02, 0.009, 0.02], [0, 0.352, 0.135], 6), Y), ...[1, -1].map((d) => tint(ellG([0.006, 0.006, 0.006], [d * 0.025, 0.361, 0.118], 5), K)),
+    ...[1, -1].map((d) => tint(loft([[d * 0.006, 0.365, 0.06], [d * 0.014, 0.33, -0.02], [d * 0.018, 0.25, -0.07]], (t) => 0.004 * (1 - t) + 0.001, 6, 4), W))]);
+  const list = pts.map(([x, z, y], i) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = i * 1.7; g.name = 'kuntul-latar'; scene.add(g);
+    const b = new THREE.Mesh(body, m); b.castShadow = true; const neck = new THREE.Group(); neck.position.set(0, 0.72, 0.2); neck.add(new THREE.Mesh(headG, m)); g.add(b, neck); return { g, neck, ph: i * 2.3 }; });
+  return { update(T) { for (const q of list) { const c = (T * 0.25 + q.ph) % 6; q.neck.rotation.x = c < 0.8 ? Math.sin(c / 0.8 * Math.PI) * 1.5 : Math.sin(T * 0.9 + q.ph) * 0.04; q.neck.rotation.y = c < 0.8 ? 0 : 0.35 * Math.sin(T * 0.23 + q.ph * 3) * smooth(0.8, 1.4, c) * smooth(6, 5.4, c); } } };
 }
-/* kadal/biawak: berlari cepat ke titik acak lalu diam berjemur */
+/* mamalia kecil latar: berpindah dengan lompatan pendek lalu diam */
 function lizards(scene, H, o) {
-  const r = rng(o.seed || 7), m = new THREE.MeshStandardMaterial({ color: o.color, roughness: 0.7 }), list = [];
-  const geo = o.geo || mergeGeometries([ellG([0.06, 0.04, 0.17], [0, 0.05, 0], 8), ellG([0.045, 0.035, 0.07], [0, 0.06, 0.2], 7), tubeG([[0, 0.04, -0.14], [0.03, 0.03, -0.3], [0, 0.02, -0.5]], 0.025, 8, 4), ...[[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => tubeG([[sx * 0.04, 0.04, sz * 0.09], [sx * 0.1, 0.03, sz * 0.12], [sx * 0.12, 0, sz * 0.08]], 0.012, 3, 3))].map(ni));
-  for (const [x, z] of o.pts) { const me = new THREE.Mesh(geo, m); me.scale.setScalar(o.s || 1); scene.add(me); list.push({ me, x, z, hx: x, hz: z, tx: x, tz: z, wait: r() * 4 }); }
+  const r = rng(o.seed || 7), m = birdMat(), list = [];
+  const geo = o.geo;
+  for (const [x, z] of o.pts) { const me = new THREE.Mesh(geo, m); me.scale.setScalar(o.s || 1); me.name = 'mamalia-latar'; scene.add(me); list.push({ me, x, z, hx: x, hz: z, tx: x, tz: z, wait: r() * 4 }); }
   return { update(T, dt, show) { for (const q of list) { q.me.visible = show; if (!show) continue; let mv = 0; if (q.wait > 0) { q.wait -= dt; if (q.wait <= 0) { const a = r() * TAU, d = 2 + r() * (o.R || 8); q.tx = q.hx + Math.cos(a) * d; q.tz = q.hz + Math.sin(a) * d; } }
     else { const dx = q.tx - q.x, dz = q.tz - q.z, L = Math.hypot(dx, dz), sp = (o.speed || 3) * dt; if (L < sp) { q.wait = 1.5 + r() * 5; } else { q.x += dx / L * sp; q.z += dz / L * sp; q.me.rotation.y = Math.atan2(dx, dz) + (o.hop ? 0 : Math.sin(T * 14) * 0.12); q.hp = (q.hp || 0) + dt * 4.2; mv = 1; } }
     const hy = o.hop && mv ? Math.abs(Math.sin(q.hp * Math.PI / 2)) * o.hop * (o.s || 1) : 0; q.me.rotation.x = o.hop && mv ? -0.3 * Math.cos(q.hp * Math.PI) * 0.6 : 0; q.me.position.set(q.x, H(q.x, q.z) + 0.01 + hy, q.z); } } };
@@ -235,7 +265,7 @@ export function buildFarmLife(scene, H, o) {
   { const B0 = bananaGeo(rng(11), false), B1 = bananaGeo(rng(12), true), l0 = [], l1 = []; for (const [x, z] of o.pisang) { (r() < 0.4 ? l1 : l0).push({ x, y: lowAt(H, x, z, 0.2) - 0.05, z, ry: r() * TAU, s: 0.85 + r() * 0.35 }); obs.push([x, z, 0.35]); }
     const lm = leafMat(); inst(G, B0, lm, l0); inst(G, B1, lm, l1); }
   /* fauna latar: kuntul di sawah, burung layang-layang berputar di atas */
-  const eg = egrets(G, H, o.kuntul); const sw = flock(G, { x: o.center[0], z: o.center[1], R: 40, h: H(o.center[0], o.center[1]) + 16, hv: 6, n: 9, color: C(0.1, 0.1, 0.14), size: 0.35, sp: 0.35, flap: 14, seed: 3, kind: 'swallow' });
+  const eg = egrets(G, H, o.kuntul); const sw = flock(G, { x: o.center[0], z: o.center[1], R: 40, h: H(o.center[0], o.center[1]) + 16, hv: 6, n: 9, size: 0.35, sp: 0.35, flap: 14, seed: 3, kind: 'layang' });
   upd.push((P, T) => { eg.update(T); sw.update(T, true); });
   return { obs, clear: o.clear, update(P, T, dt) { G.visible = Math.hypot(P.x - o.center[0], P.z - o.center[1]) < 260; if (G.visible) for (const f of upd) f(P, T, dt); } };
 }
@@ -268,13 +298,12 @@ export function buildJungleLife(scene, H, o) {
   const N = 160, fp = new Float32Array(N * 3), fb = []; for (let i = 0; i < N; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 70, x = o.center[0] + Math.cos(a) * d, z = o.center[1] + Math.sin(a) * d; fb.push([x, H(x, z) + 0.5 + r() * 2.5, z, r() * TAU]); }
   const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(fp, 3));
   const flies = new THREE.Points(fg, new THREE.PointsMaterial({ color: new THREE.Color(1.6, 2.2, 0.5), size: 0.32, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); flies.frustumCulled = false; flies.userData.noAO = true; G.add(flies);
-  /* fauna: kawanan burung di atas kanopi, biawak di lantai hutan */
-  const fk = flock(G, { x: o.center[0], z: o.center[1], R: 60, h: H(o.center[0], o.center[1]) + 38, hv: 8, n: 8, color: C(0.08, 0.08, 0.1), size: 0.5, sp: 0.2, flap: 8, seed: 5 });
-  const bw = lizards(G, H, { pts: put(4, 80, 2, (x, z) => [x, z]), color: C(0.24, 0.26, 0.2), s: 4.5, speed: 1.6, R: 10, seed: 9 });
+  /* fauna: kawanan burung di atas kanopi */
+  const fk = flock(G, { x: o.center[0], z: o.center[1], R: 60, h: H(o.center[0], o.center[1]) + 38, hv: 8, n: 8, size: 0.5, sp: 0.2, flap: 8, seed: 5, kind: 'hutan' });
   return { obs, update(P, T, dt, night) { const show = Math.hypot(P.x - o.center[0], P.z - o.center[1]) < 240; G.visible = show; if (!show) return;
     for (const s of mist) { const u = s.userData; s.position.x = u.x0 + Math.sin(T * 0.05 + u.ph) * 6; s.position.z = u.z0 + Math.cos(T * 0.04 + u.ph) * 6; const k = smooth(14, 34, Math.hypot(P.x - s.position.x, P.z - s.position.z)); s.visible = k > 0.01; s.material.opacity = 0.16 * k; }   /* memudar di dekat pemain: lembar kabut tidak boleh tampak memotong badan hewan */
     flies.material.opacity = night * 0.95; if (night > 0.01) { for (let i = 0; i < N; i++) { const b = fb[i]; fp[i * 3] = b[0] + Math.sin(T * 0.4 + b[3]) * 1.2; fp[i * 3 + 1] = b[1] + Math.sin(T * 0.7 + b[3] * 2) * 0.4 + (Math.sin(T * 6 + b[3] * 9) > 0.6 ? 0 : -50); fp[i * 3 + 2] = b[2] + Math.cos(T * 0.35 + b[3]) * 1.2; } fg.attributes.position.needsUpdate = true; }
-    fk.update(T, true); bw.update(T, dt, true); } };
+    fk.update(T, true); } };
 }
 
 /* ===================== GURUN ===================== */
@@ -300,15 +329,11 @@ export function buildDesertLife(scene, H, o) {
     inst(G, dryGrassGeo(rng(35), C(0.3, 0.45, 0.18), C(0.55, 0.6, 0.3)), sm, reed, false); inst(G, dryGrassGeo(rng(36), C(0.25, 0.45, 0.15), C(0.4, 0.6, 0.22)), sm, gr, false); }
   /* gulma terguling (tumbleweed) yang menggelinding tertiup angin */
   const tw = [], TG = tumbleGeo(rng(37)), tm = solidMat(1); for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(TG, tm); m.castShadow = true; G.add(m); tw.push({ m, t: r() * 100, lane: (r() - 0.5) * 120, s: 0.8 + r() * 0.5 }); }
-  /* fauna: burung pemakan bangkai berputar, kadal di pasir */
-  const vul = flock(G, { x: o.center[0], z: o.center[1], R: 35, h: 42, hv: 10, n: 4, color: C(0.16, 0.12, 0.1), size: 1.6, sp: 0.07, glide: true, seed: 8, kind: 'soar' });
-  const lz = lizards(G, H, { pts: put(10, 110, 1, (x, z) => [x, z]), color: C(0.78, 0.62, 0.42), s: 1.3, speed: 4, R: 7, seed: 10 });
-  /* kalajengking: badan pipih, capit di depan, ekor melengkung ke atas dengan sengat */
-  const scG = mergeGeometries([ellG([0.07, 0.025, 0.1], [0, 0.03, 0], 8), ...[1, -1].flatMap((sd) => [tubeG([[sd * 0.04, 0.03, 0.08], [sd * 0.1, 0.03, 0.16], [sd * 0.08, 0.03, 0.22]], 0.012, 4, 3), ellG([0.025, 0.015, 0.04], [sd * 0.08, 0.03, 0.25], 6), ...[0, 1, 2, 3].map((k) => tubeG([[sd * 0.05, 0.03, 0.04 - k * 0.035], [sd * 0.11, 0.04, 0.03 - k * 0.035], [sd * 0.14, 0, 0.02 - k * 0.04]], 0.006, 3, 3))]), tubeG([[0, 0.03, -0.09], [0, 0.06, -0.2], [0, 0.16, -0.24], [0, 0.22, -0.16], [0, 0.2, -0.1]], 0.014, 10, 4)].map(ni));
-  const sc = lizards(G, H, { geo: scG, pts: put(8, 110, 1, (x, z) => [x, z]), color: C(0.3, 0.22, 0.12), s: 1.4, speed: 1.4, R: 4, seed: 11 });
+  /* fauna: burung pemakan bangkai berputar */
+  const vul = flock(G, { x: o.center[0], z: o.center[1], R: 35, h: 42, hv: 10, n: 4, size: 1.6, sp: 0.07, glide: true, seed: 8, kind: 'bangkai' });
   return { obs, oasis, update(P, T, dt) { const show = Math.hypot(P.x - o.center[0], P.z - o.center[1]) < 260; G.visible = show; if (!show) return;
     for (const q of tw) { const u = ((q.t + T * 2.2) % 160) - 80, x = o.center[0] + u * 0.8 + q.lane * 0.3, z = o.center[1] + u * 0.6 - q.lane * 0.5; q.m.visible = ok(x, z, 0); q.m.position.set(x, H(x, z) + 0.42 * q.s + Math.abs(Math.sin(T * 3 + q.lane)) * 0.3, z); q.m.rotation.set(T * 3 + q.lane, 0.6, 0); q.m.scale.setScalar(q.s); }
-    vul.update(T, true); lz.update(T, dt, true); sc.update(T, dt, true); } };
+    vul.update(T, true); } };
 }
 
 /* ===================== GUNUNG ===================== */
@@ -326,7 +351,7 @@ export function buildAlpineLife(scene, H, o) {
   const N = 700, sp = new Float32Array(N * 3), sb = []; for (let i = 0; i < N; i++) sb.push([(r() - 0.5) * 60, r() * 30, (r() - 0.5) * 60, r() * TAU]);
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
   const snow = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.12, transparent: true, opacity: 0.9, depthWrite: false })); snow.frustumCulled = false; snow.userData.noAO = true; G.add(snow);
-  const birds = flock(G, { x: o.center[0], z: o.center[1] + 60, R: 45, h: 120, hv: 15, n: 6, color: C(0.15, 0.12, 0.1), size: 0.45, sp: 0.25, flap: 12, seed: 12, kind: 'swallow' });
+  const birds = flock(G, { x: o.center[0], z: o.center[1] + 60, R: 45, h: 120, hv: 15, n: 6, size: 0.45, sp: 0.25, flap: 12, seed: 12, kind: 'layang' });
   return { obs, update(P, T, dt) { const show = Math.hypot(P.x - o.center[0], P.z - o.center[1]) < 280; G.visible = show; if (!show) return;
     const ph = H(P.x, P.z), k = smooth(78, 100, ph); snow.visible = k > 0.01; snow.material.opacity = 0.9 * k;
     if (snow.visible) { for (let i = 0; i < N; i++) { const b = sb[i]; let y = ((b[1] - T * 1.6) % 30 + 30) % 30; sp[i * 3] = P.x + b[0] + Math.sin(T * 0.8 + b[3]) * 0.6; sp[i * 3 + 1] = P.y - 4 + y; sp[i * 3 + 2] = P.z + b[2] + Math.cos(T * 0.6 + b[3]) * 0.6; } sg.attributes.position.needsUpdate = true; }
@@ -335,8 +360,14 @@ export function buildAlpineLife(scene, H, o) {
 
 
 /* ===================== MAMALIA KECIL LATAR (tupai) ===================== */
-const tupaiGeo = () => mergeGeometries([ellG([0.06, 0.06, 0.12], [0, 0.08, 0], 8), ellG([0.045, 0.045, 0.055], [0, 0.12, 0.12], 8), ...[1, -1].map((sd) => ellG([0.012, 0.025, 0.01], [sd * 0.025, 0.17, 0.12], 5)),
-  tubeG([[0, 0.08, -0.1], [0, 0.18, -0.2], [0, 0.3, -0.18], [0, 0.34, -0.1]], 0.045, 10, 6), ...[[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => ellG([0.015, 0.04, 0.015], [sx * 0.04, 0.03, sz * 0.06], 5))].map(ni));
+/* Bajing kelapa (Callosciurus notatus): punggung cokelat zaitun, garis hitam dan pucat di sisi badan, perut jingga karat, ekor lebat */
+const tupaiGeo = () => { const pg = C(0.46, 0.36, 0.2), pr = C(0.74, 0.4, 0.17), hit = C(0.06, 0.05, 0.04), pc = C(0.84, 0.74, 0.54);
+  const kulit = (v) => { const a = Math.abs(v.x); if (v.z > 0.1) return v.y < 0.105 ? pr : pg; return v.y < 0.062 ? pr : a > 0.03 && v.y < 0.076 ? hit : a > 0.03 && v.y < 0.087 ? pc : pg; };
+  const kaki = (sd, z, k) => [tint(ellG([0.016 * k, 0.034 * k, 0.03 * k], [sd * 0.036, 0.052, z], 8), (v) => (v.y < 0.045 ? pr : pg)), tint(loft([[sd * 0.04, 0.045, z + 0.004], [sd * 0.043, 0.02, z - 0.006], [sd * 0.043, 0.006, z + 0.012], [sd * 0.043, 0.004, z + 0.034]], (t) => 0.009 - t * 0.003, 8, 6), pg)];
+  return mergeGeometries([tint(loft([[0, 0.066, -0.125], [0, 0.076, -0.08], [0, 0.086, -0.02], [0, 0.082, 0.05], [0, 0.1, 0.1], [0, 0.118, 0.13]], (t) => 0.012 + 0.043 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.72)), 0.8), 26, 16, 0.92, 1), kulit),
+    tint(loft([[0, 0.12, 0.1], [0, 0.128, 0.135], [0, 0.118, 0.165], [0, 0.108, 0.19]], (t) => 0.034 * Math.sqrt(Math.max(0.02, Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.8)))) * (1 - t * 0.42), 12, 12, 0.9, 1), (v) => (v.y < 0.104 ? pc : pg)), tint(ellG([0.006, 0.005, 0.005], [0, 0.111, 0.191], 6), hit),
+    ...[1, -1].flatMap((d) => [tint(ellG([0.0065, 0.0075, 0.0075], [d * 0.0265, 0.13, 0.147], 8), hit), tint(ellG([0.0022, 0.0022, 0.0022], [d * 0.0322, 0.1335, 0.15], 4), C(0.9, 0.9, 0.9)), tint(ellG([0.006, 0.014, 0.011], [d * 0.023, 0.158, 0.115], 7), pg), ...kaki(d, 0.062, 0.8), ...kaki(d, -0.072, 1.25)]),
+    tint(loft([[0, 0.068, -0.11], [0, 0.075, -0.17], [0, 0.12, -0.22], [0, 0.19, -0.225], [0, 0.245, -0.2], [0, 0.27, -0.245]], (t) => 0.014 + 0.03 * Math.sin(Math.PI * Math.min(1, t * 1.02)) * (t > 0.9 ? (1 - t) * 10 * 0.6 + 0.4 : 1) - (t > 0.97 ? 0.012 : 0), 26, 9), (v) => { const k = Math.sin(v.y * 190 + v.z * 160) > 0.25 ? 0.45 : 1; return pg.clone().multiplyScalar(k); })]); };
 export function buildCritters(scene, H, o) {
   const G = new THREE.Group(); scene.add(G); const r = rng(9191), packs = [];
   for (const p of o.packs) { const ok = (x, z) => H(x, z) > o.WATER + 0.3 && away(o.avoid || [], x, z, 1) && (!p.biome || biomeAt(x, z)[p.biome] > 0.6); const pts = scatter(r, p.n, p.x, p.z, p.R, ok, 10);
@@ -369,7 +400,7 @@ export function buildCoastLife(scene, H, o) {
   inst(G, shellGeo(r), sm, pts.slice(0, 110).map(([x, z]) => ({ x, y: H(x, z) - 0.01, z, ry: r() * TAU, s: 0.7 + r() * 0.8 })), false);
   inst(G, starGeo(), sm, pts.slice(110).map(([x, z]) => ({ x, y: H(x, z) + 0.005, z, ry: r() * TAU, s: 0.8 + r() * 0.5 })), false);
   /* burung camar putih melayang di atas pantai */
-  const gulls = flock(G, { x: o.center[0], z: o.center[1] + 20, R: 45, h: o.WATER + 14, hv: 6, n: 7, color: C(0.95, 0.95, 0.95), size: 0.6, sp: 0.18, glide: true, seed: 21, kind: 'swallow' });
+  const gulls = flock(G, { x: o.center[0], z: o.center[1] + 20, R: 45, h: o.WATER + 14, hv: 6, n: 7, size: 0.6, sp: 0.18, glide: true, seed: 21, kind: 'camar' });
   return { obs: [], update(P, T) { const show = Math.hypot(P.x - o.center[0], P.z - o.center[1]) < o.R + 120; G.visible = show; if (show) gulls.update(T, true); } };
 }
 
