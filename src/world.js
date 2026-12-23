@@ -27,6 +27,11 @@ export function sectors(x, z) {
   const g = w(-Math.PI / 2), f = w(0), d = w(Math.PI * 0.32), h = w(Math.PI) + 0.6 * w(Math.PI * 0.78);
   const s = g + f + d + h; return { gunung: g / s, peternakan: f / s, gurun: d / s, hujan: h / s };
 }
+/* CEKUNGAN datar buatan (kubangan): x, z, jari-jari, tinggi tepi, kedalaman. Ditulis juga ke GLSL di bawah. */
+export const BASINS = [
+  { id: 'kolam', x: -240, z: -58, R: 4.6, y: 0.5, d: 0.62 },    /* tempat gajah mandi */
+  { id: 'lumpur', x: -299, z: -69, R: 2.8, y: 0.95, d: 0.4 },   /* kubangan badak */
+];
 export function outerW(x, z) { return sm(115, 185, Math.hypot(x, z)); }
 
 /* tinggi medan di luar hub */
@@ -47,6 +52,7 @@ export function outerH(x, z) {
   h = mix(h, SEA - 0.6, sm(-45, 0, dc));
   h = mix(h, SEA - 4, sm(0, 40, dc));
   h = mix(h, SEA - 14, sm(40, 160, dc));
+  for (const b of BASINS) { const q = Math.hypot(x - b.x, z - b.z); if (q < b.R + 5) h = mix(h, b.y, sm(b.R + 5, b.R, q)) - b.d * sm(b.R, b.R * 0.45, q); }
   return h;
 }
 /* bioma untuk pewarnaan medan, vegetasi, kabut, dan suara */
@@ -77,5 +83,6 @@ float wOuterH(vec2 p){ float x=p.x, z=p.y, r=length(p); vec4 S=wSect(p);
   float h=S.x*hG+S.y*hF+S.z*hD+S.w*hH;
   float dc=r-wCoast(p);
   h=mix(h,${f(SEA + 0.9)},wS(-90.,-45.,dc)); h=mix(h,${f(SEA - 0.6)},wS(-45.,0.,dc)); h=mix(h,${f(SEA - 4)},wS(0.,40.,dc)); h=mix(h,${f(SEA - 14)},wS(40.,160.,dc));
+${BASINS.map((b) => `  { float q=length(p-vec2(${f(b.x)},${f(b.z)})); h=mix(h,${f(b.y)},wS(${f(b.R + 5)},${f(b.R)},q))-${f(b.d)}*wS(${f(b.R)},${f(b.R * 0.45)},q); }`).join('\n')}
   return h; }
 `;

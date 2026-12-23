@@ -106,11 +106,11 @@ const spec = {
     const an = { group: wrap, hit, x: home.x, z: home.z, y: WATER - 1.4, yaw: r() * TAU, parts: A, home, cmd: null, flying: false, alt: 0 }; let a = seed, v = 1, bank = 0, pit = 0, up = 0, yv = 0;
     an.update = (dt, T, P) => {
       if (dt <= 0) return; const dp = Math.hypot(P.x - an.x, P.z - an.z), chase = Math.max(0, Math.sin(T * 0.23 + seed)); v += ((0.75 + 1.1 * Math.pow(chase, 4)) - v) * Math.min(1, dt);
-      const R = home.R || 11; a += dt * v / R * 0.9; let tx = home.x + Math.cos(a) * R * (1 + 0.25 * Math.sin(a * 2.3)), tz = home.z + Math.sin(a) * R * 0.72; if (dp < 3.2) { tx += (an.x - P.x) * 3; tz += (an.z - P.z) * 3; }   /* pemalu: menjauh kalau didekati */
+      const R = home.R || 11; a += dt * v / R * 0.9; let tx = home.x + Math.cos(a) * R * (1 + 0.25 * Math.sin(a * 2.3)), tz = home.z + Math.sin(a) * R * 0.72; const cm = an.cmd; if (cm) { tx = cm.x; tz = cm.z; v += (cm.speed - v) * Math.min(1, dt * 2.5); } else if (dp < 3.2) { tx += (an.x - P.x) * 3; tz += (an.z - P.z) * 3; }   /* pemalu: menjauh kalau didekati */
       if (WATER - heightAt(tx, tz) < 1) { tx = home.x; tz = home.z; }
-      const w = Math.atan2(-(tz - an.z), tx - an.x) - an.yaw, e = clamp(Math.atan2(Math.sin(w), Math.cos(w)), -1.2, 1.2); yv += (e * 1.1 - yv) * Math.min(1, dt * 2.5); an.yaw += yv * dt; an.x += Math.cos(an.yaw) * v * dt; an.z -= Math.sin(an.yaw) * v * dt;
-      up += ((Math.sin(T * 0.11 + seed * 1.7) > 0.45 ? 1 : 0) - up) * Math.min(1, dt * 0.5); const bed = heightAt(an.x, an.z), ty = clamp(lerp(lerp(bed, WATER, 0.45), WATER - 1.32 * S, up), bed + 0.95 * S, WATER - 1.3 * S), y0 = an.y; an.y += (ty - an.y) * Math.min(1, dt * 0.8);
-      pit += (clamp((an.y - y0) / Math.max(dt, 1e-3) / v, -0.4, 0.4) - pit) * Math.min(1, dt * 3); bank += (clamp(-yv * 0.45, -0.4, 0.4) - bank) * Math.min(1, dt * 3); sw.x += dt * (2.2 + v * 2.6); sw.y = 0.2 + 0.13 * v;
+      const w = Math.atan2(-(tz - an.z), tx - an.x) - an.yaw, e = clamp(Math.atan2(Math.sin(w), Math.cos(w)), -1.2, 1.2); yv += (e * (cm ? 2.6 : 1.1) - yv) * Math.min(1, dt * 2.5); an.yaw += yv * dt; an.x += Math.cos(an.yaw) * v * dt; an.z -= Math.sin(an.yaw) * v * dt;
+      up += ((Math.sin(T * 0.11 + seed * 1.7) > 0.45 ? 1 : 0) - up) * Math.min(1, dt * 0.5); const bed = heightAt(an.x, an.z), ty = clamp(lerp(lerp(bed, WATER, 0.45), WATER - 1.32 * S, up), bed + 0.95 * S, WATER - 1.3 * S), y0 = an.y; an.y += ((cm && cm.y != null ? clamp(cm.y, bed + 0.95 * S, WATER - 1.3 * S) : ty) - an.y) * Math.min(1, dt * (cm ? 2 : 0.8));
+      pit += (clamp((an.y - y0) / Math.max(dt, 1e-3) / v, -0.4, 0.4) - pit) * Math.min(1, dt * 3); bank += (clamp(-yv * 0.45, -0.4, 0.4) - bank) * Math.min(1, dt * 3); sw.x += dt * (2.2 + v * 2.6); sw.y = 0.2 + 0.13 * Math.min(v, 2.2);
       wrap.position.set(an.x, an.y, an.z); wrap.rotation.set(bank, an.yaw, pit, 'YZX'); wrap.visible = dp < 60; hit.position.set(an.x, an.y, an.z);
     };
     return an;

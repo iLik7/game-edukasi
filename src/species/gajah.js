@@ -84,7 +84,7 @@ const make = (kind) => { const calf = kind === 'anak'; return {
     setSH(sh);
     const body = merge([ell([2.45, 1.5, 1.3], [-0.1, 0.35, 0], 40), ell([1.35, 1.6, 1.2], [1.25, 0.3, 0], 28), ell([1.35, 1.5, 1.2], [-1.45, 0.35, 0], 28), ell([1.7, 0.6, 0.55], [-0.2, 1.42, 0], 22), ell([1.9, 0.95, 1.18], [-0.1, -0.45, 0], 28), ell([0.6, 0.45, 0.75], [-2.05, 0.95, 0], 18)]);
     const h = [limb([2.0, 0.95, 0], [2.85, 1.25, 0], 1.12, 0.92, 24), ell([0.82, 0.9, 0.76], [3.2, 1.5, 0], 28), ell([0.52, 0.5, 0.42], [3.12, 2.12, 0.3], 20), ell([0.52, 0.5, 0.42], [3.12, 2.12, -0.3], 20), ell([0.55, 0.62, 0.62], [3.6, 1.25, 0], 24), limb([3.6, 1.2, 0], [3.98, 0.66, 0], 0.6, 0.5, 20), ell([0.42, 0.4, 0.26], [3.5, 0.72, 0.42], 16), ell([0.42, 0.4, 0.26], [3.5, 0.72, -0.42], 16), limb([3.2, 0.72, 0], [3.86, 0.12, 0], 0.46, 0.19, 18), ell([0.22, 0.14, 0.16], [3.72, 1.38, 0.54], 12), ell([0.22, 0.14, 0.16], [3.72, 1.38, -0.54], 12)];
-    if (sh !== 1) { const L = trunkLine(10); for (let i = 0; i < 10; i++) h.push(limb(L[i], L[i + 1], trR(i / 10) * 0.66, trR((i + 1) / 10) * 0.66, 12)); }
+    if (sh !== 1) { const L = trunkLine(10); for (let i = 0; i < 9; i++) h.push(limb(L[i], L[i + 1], trR(i / 10) * 0.62, trR((i + 1) / 10) * 0.66, 12)); }
     const head = rel(merge(h), HEAD_P);
     const tail = rel(merge([limb([-2.55, 0.95, 0], [-2.8, 0.2, 0], 0.17, 0.1, 10), limb([-2.8, 0.2, 0], [-2.86, -0.8, 0], 0.1, 0.06, 8), limb([-2.86, -0.8, 0], [-2.84, -1.45, 0], 0.06, 0.05, 8)]), TAIL_P);
     const legs = LEGS.map((p, i) => i < 2
@@ -108,18 +108,18 @@ const make = (kind) => { const calf = kind === 'anak'; return {
     A.legs.forEach((g, i) => { const y = i < 2 ? -2.64 : -2.7, n = i < 2 ? 5 : 4, q = []; for (let k = 0; k < n; k++) { const a = (k - (n - 1) / 2) * 0.46; q.push(ell([0.07, 0.1, 0.095], [(i < 2 ? 0.05 : 0.02) + Math.cos(a) * 0.45, y, Math.sin(a) * 0.43], 9, [0, -a, 0])); } g.add(new THREE.Mesh(merge(q), nailM)); });
     { const r = rng(5), q = []; for (let i = 0; i < 16; i++) { const u = r(), y = -1.0 - u * 0.45, sd = i % 2 ? 1 : -1; q.push(limb([-2.85, y, 0], [-2.85 + sd * (0.1 + 0.1 * r()), y - 0.4, (r() - 0.5) * 0.14], 0.012, 0.004, 4)); } A.tail.add(new THREE.Mesh(rel(merge(q), TAIL_P), hairM)); }
     /* gerak mandiri: menggantung dan mengayun, meraih rumput lalu menyuap, sesekali terangkat mencium udara; telinga mengipas */
-    const st = { t: 4 + Math.random() * 5, m: 'hang', u: 0, w: { grab: 0, eat: 0, lift: 0 }, flap: 0 }, w = st.w, pose = (T, sw) => {
-      const e = bendTrunk(tg, O, (s) => HANG(s) + 0.07 * Math.sin(T * 0.8 - s * 2.5) * s * sw + w.grab * (0.22 * smooth(0, 0.5, s) + 1.15 * Math.pow(s, 4)) - w.eat * (0.35 * s + 3.1 * smooth(0.18, 0.95, s)) + w.lift * (0.5 + 2.1 * s - 0.9 * s * s * s), (s) => (0.2 * Math.sin(T * 0.62 - s * 1.6) * s) * sw * (1 - w.eat * 0.8));
-      tip.position.set(...e); const A1 = HANG(1) + w.grab * 1.37 - w.eat * 3.45 + w.lift * 1.7; tip.rotation.z = A1; };
+    const st = { t: 4 + Math.random() * 5, m: 'hang', u: 0, w: { grab: 0, eat: 0, lift: 0, spray: 0 }, flap: 0 }, w = st.w, pose = (T, sw) => {
+      const e = bendTrunk(tg, O, (s) => HANG(s) + 0.07 * Math.sin(T * 0.8 - s * 2.5) * s * sw + w.grab * (0.22 * smooth(0, 0.5, s) + 1.15 * Math.pow(s, 4)) - w.eat * (0.35 * s + 3.1 * smooth(0.18, 0.95, s)) + w.lift * (0.5 + 2.1 * s - 0.9 * s * s * s) + w.spray * (0.6 + 4.6 * s - 0.9 * s * s), (s) => (0.2 * Math.sin(T * 0.62 - s * 1.6) * s) * sw * (1 - Math.max(w.eat, w.spray) * 0.8));
+      tip.position.set(...e); const A1 = HANG(1) + w.grab * 1.37 - w.eat * 3.45 + w.lift * 1.7 + w.spray * 4.3; tip.rotation.z = A1; };
     let last = 0;
     A.head.userData.anim = (T, q) => {
       const dt = clamp(T - last, 0, 0.1); last = T;
       if (!q.still) { st.t -= dt; if (st.t <= 0) { const r = Math.random(); if (st.m === 'hang') { st.m = q.amp > 0.3 ? (r < 0.3 ? 'lift' : 'hang') : r < 0.6 ? 'grab' : r < 0.8 ? 'lift' : 'hang'; st.t = st.m === 'hang' ? 3 : 2.4; } else if (st.m === 'grab') { st.m = 'eat'; st.t = 2.6; } else { st.m = 'hang'; st.t = 3 + Math.random() * 6; } } }
-      for (const k of ['grab', 'eat', 'lift']) w[k] += ((!q.still && st.m === k ? 1 : 0) - w[k]) * Math.min(1, dt * 2.2);
+      const F0 = A.head.userData.force; if (F0) { st.m = F0; st.t = 0.6; } for (const k of ['grab', 'eat', 'lift', 'spray']) w[k] += ((!q.still && st.m === k ? 1 : 0) - w[k]) * Math.min(1, dt * 2.2);
       pose(T, q.still ? 0.25 : 1 + q.amp * 0.6);
       const f = (0.5 + 0.5 * Math.sin(T * 0.33)) * Math.pow(0.5 + 0.5 * Math.sin(T * 2.6), 1.5); ears.forEach((e, i) => { const s = i ? -1 : 1; e.rotation.y = s * (0.2 + 0.62 * f); e.rotation.x = s * 0.1; e.rotation.z = 0.05 * Math.sin(T * 2.6 + 1); });
     };
-    pose(0, 0.2); ears.forEach((e, i) => { e.rotation.y = (i ? -1 : 1) * 0.35; });
+    A.head.userData.tip = tip; A.head.userData.tw = w; pose(0, 0.2); ears.forEach((e, i) => { e.rotation.y = (i ? -1 : 1) * 0.35; });
     return mats;
   },
   bones() {

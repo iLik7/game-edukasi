@@ -14,9 +14,17 @@ export const PERILAKU = [
   { id: 'sambar', name: 'Menyambar ke air', who: 'Cekakak Jawa', hint: 'Tunggu di tepi danau, dekat cekakak.', text: 'Cekakak mengintai dari tempat hinggap lalu meluncur cepat ke mangsa: serangga, katak, atau ikan kecil. Paruhnya yang panjang bekerja seperti pinset.' },
   { id: 'induk', name: 'Mengikuti induk', who: 'Bebek dan ayam', hint: 'Cari anak bebek atau anak ayam di peternakan.', text: 'Anak bebek dan anak ayam belajar mengenali induknya tak lama setelah menetas, lalu mengikutinya ke mana-mana. Ini disebut imprinting.' },
   { id: 'kucing', name: 'Naluri berburu', who: 'Kucing', hint: 'Amati kucing dan kupu-kupu di dekat titik awal.', text: 'Kucing peliharaan masih punya naluri pemburu: merunduk, diam, lalu melompat. Mengejar kupu-kupu adalah latihan alaminya.' },
+  { id: 'mandi', name: 'Mandi dengan belalai', who: 'Gajah Sumatra', hint: 'Tunggu di dekat kolam gajah di hutan hujan.', text: 'Gajah mengisap air ke belalainya, lalu menyemprotkannya ke punggung. Mandi mendinginkan badan, karena gajah hampir tidak berkeringat. Air juga membersihkan debu dan serangga.' },
+  { id: 'kubang', name: 'Berkubang lumpur', who: 'Badak Jawa', hint: 'Amati badak di dekat kubangan lumpur.', text: 'Badak berbaring dan berguling di lumpur. Lapisan lumpur mendinginkan tubuh serta melindungi kulit dari sinar matahari dan gigitan serangga.' },
+  { id: 'lilit', name: 'Memanjat dan melilit', who: 'Sanca kembang', hint: 'Tunggu di dekat tunggul tinggi, tempat sanca memanjat.', text: 'Sanca memanjat dengan melilit batang: satu bagian badan mencengkeram, bagian lain bergerak naik. Dari tempat tinggi ia menunggu mangsa lewat, diam berjam-jam.' },
+  { id: 'kejar', name: 'Mengejar gerombolan', who: 'Hiu karang sirip hitam', hint: 'Menyelam di dekat terumbu dan cari gerombolan ikan kecil.', text: 'Hiu menerobos gerombolan ikan kecil supaya barisannya pecah, lalu mengejar yang tertinggal. Ikan kecil bergerombol karena pemangsa jadi sulit memilih satu sasaran.' },
+  { id: 'nganga', name: 'Berjemur dan menganga', who: 'Buaya muara', hint: 'Amati buaya di pantai dekat bakau, dari jauh saja.', text: 'Buaya menghangatkan badan dengan berjemur. Kalau kepalanya mulai terlalu panas, ia membuka mulut supaya panas keluar lewat penguapan. Jadi menganga bukan selalu berarti marah.' },
+  { id: 'kalongterbang', name: 'Berangkat mencari makan', who: 'Kalong', hint: 'Datangi pohon tidur kalong di hutan hujan saat malam.', text: 'Saat hari gelap, koloni kalong berangkat mencari buah dan nektar, bisa puluhan kilometer jauhnya. Sambil makan, mereka menyerbuki bunga dan menyebarkan biji.' },
+  { id: 'dengar', name: 'Mendengar mangsa di pasir', who: 'Rubah fennec', hint: 'Amati fennec di gurun dari jarak beberapa meter.', text: 'Fennec diam, memutar telinganya, lalu melompat ke titik asal suara dan menggali cepat. Telinganya bisa menangkap gerakan serangga di bawah pasir.' },
+  { id: 'pendar', name: 'Berpendar di sinar UV', who: 'Kalajengking gurun', hint: 'Datangi lampu ungu peneliti di gurun saat malam.', text: 'Kutikula kalajengking berpendar hijau kebiruan saat terkena sinar ultraviolet. Peneliti memakai lampu UV untuk menghitung kalajengking di malam hari. Manfaat pendar ini bagi kalajengking masih diteliti.' },
 ];
 
-export function createBehavior({ scene, AN, heightAt, WATER, blocked, splashAt, onSee }) {
+export function createBehavior({ scene, AN, heightAt, WATER, blocked, splashAt, onSee, life }) {
   const r = rng(5150), by = {}, scares = [];
   for (const a of AN) by[a.data.id] = [a.w, ...a.extraW];
   const env = { heightAt, WATER, blocked };
@@ -127,6 +135,8 @@ export function createBehavior({ scene, AN, heightAt, WATER, blocked, splashAt, 
     else if (this.st === 2) { c.cmd = { x: this.q.x, z: this.q.z, speed: 2.6, leap: Math.sin(Math.PI * clamp(this.t / 0.55, 0, 1)) * 0.75, tag: 'hunt' }; if (!this.up) { this.up = 1; const a = r() * TAU; this.q.cmd = { x: this.q.x + Math.cos(a) * 5, z: this.q.z + Math.sin(a) * 5, speed: 2.8, alt: 2.3, tag: 'soar' }; } if (this.t > 0.55) this.st = 3; }
     if (this.st === 3) { c.cmd = null; this.up = 0; this.st = 0; this.wait = 16 + r() * 18; }
   } });
+
+  if (life) scenes.push(...life.scenes(by, onSee));
 
   return {
     by, scenes, kids,

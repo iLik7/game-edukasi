@@ -68,7 +68,12 @@ export default {
     setSH(1);
     return { body, head, tail, legs };
   },
-  skinMats() { return new THREE.MeshStandardMaterial({ map: skin(), bumpMap: skin(), bumpScale: 2.4, roughness: 0.9 }); },
+  skinMats() { const m = new THREE.MeshStandardMaterial({ map: skin(), bumpMap: skin(), bumpScale: 2.4, roughness: 0.9 }), u = { value: 0 }; m.userData.mud = u;
+    /* lapisan lumpur: naik dari perut ke punggung menurut uMud (0 bersih .. 1 berlumur) */
+    m.onBeforeCompile = (sh) => { sh.uniforms.uMud = u; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMud;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMud = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uMud; varying vec3 vMud;').replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      float mdN = sin(vMud.x * 5.1 + sin(vMud.z * 4.3)) * sin(vMud.z * 6.2 + vMud.y * 3.1) * .5 + sin(vMud.x * 13. + vMud.y * 11.) * .22; float mdK = uMud * smoothstep(-.25, .25, uMud * 2.6 - 1.55 - vMud.y * .55 + mdN * .5);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.082, .05, .027), mdK * .86); roughnessFactor = mix(roughnessFactor, .42, mdK * .8);`); }; m.customProgramCacheKey = () => 'mud'; return m; },
   face(A, HP) {
     const mats = addEyes(A.head, HP, { p: [3.9, 0.52, 0.42], r: 0.085, lid: [0.3, 0.27, 0.25], open: 0.75, iris: [0.22, 0.13, 0.07], pupil: 'round', side: true });
     mats.push(...faceKit(A, HP).both([4.76, 0.06, 0.25], 0.075, 0.09, [0.06, 0.045, 0.04], { soft: 0.35, rot: 0.5 }).line([[4.2, -0.3, 0.3], [4.6, -0.36, 0.26], [4.95, -0.42, 0.1], [5.05, -0.42, 0], [4.95, -0.42, -0.1], [4.6, -0.36, -0.26], [4.2, -0.3, -0.3]], 0.018).both([3.22, 1.52, 0.55], 0.08, 0.17, [0.12, 0.09, 0.08], { soft: 0.6 }).line([[3.74, 0.68, 0.44], [3.9, 0.7, 0.42], [4.06, 0.6, 0.38]], 0.012).line([[3.74, 0.68, -0.44], [3.9, 0.7, -0.42], [4.06, 0.6, -0.38]], 0.012).build());

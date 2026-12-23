@@ -129,24 +129,43 @@ const spec = {
     const ds = 0.04, nT = Math.ceil(L / ds) + 4, trail = []; let base = an.yaw, ph = 0, acc = 0, tx = home.x, tz = home.z, timer = 2 + r() * 3, go = false, v = 0, lift = 0, dirty = true;
     { let x = an.x, z = an.z, a = base, q = 0; for (let i = 0; i < nT; i++) { trail.push([x, z]); q -= ds * 4.4; const h = a + 0.85 * Math.sin(q); x -= Math.cos(h) * ds; z += Math.sin(h) * ds; a += 0.012; } }
     const C0 = Array.from({ length: NL + 1 }, () => [0, 0, 0]), rr = (t) => rad(t) * S * 0.92; let near = false;
-    const rebuild = () => { for (let i = 0; i <= NL; i++) { const t = i / NL, d = (1 - t) * L, k = d / ds, a = Math.min(nT - 2, Math.floor(k)), f = Math.min(1, k - a), p = trail[a], q = trail[a + 1], x = lerp(p[0], q[0], f), z = lerp(p[1], q[1], f), c = C0[i]; c[0] = x; c[2] = z; c[1] = heightAt(x, z) + rr(t) * 0.8 + lift * smooth(0.86, 1, t); } fillPipe(bg, NL, NR0, C0, rr); };
+    const rebuild = () => { for (let i = 0; i <= NL; i++) { const t = i / NL, d = (1 - t) * L, k = d / ds, a = Math.min(nT - 2, Math.floor(k)), f = Math.min(1, k - a), p = trail[a], q = trail[a + 1], x = lerp(p[0], q[0], f), z = lerp(p[1], q[1], f), c = C0[i]; c[0] = x; c[2] = z; { const g = p[2] == null || q[2] == null ? heightAt(x, z) + rr(t) * 0.8 : lerp(p[2], q[2], f); c[1] = g + lift * smooth(0.86, 1, t); } } fillPipe(bg, NL, NR0, C0, rr); };
+    /* memanjat: jalur 3D (heliks naik, melewati puncak, heliks turun di sela lilitan) lalu diikuti kepala; badan mengikuti jejaknya */
+    let rail = null, ri = 0, rest = 0; const RR = rr(0.55);
+    an.climbing = false;
+    an.climb = (s) => {
+      if (rail || Math.hypot(s.x - an.x, s.z - an.z) > 14) return false; const pts = [], hx = Math.cos(an.yaw), hz = -Math.sin(an.yaw), g = (x, z) => heightAt(x, z) + RR * 0.8, rho = (y) => s.r(y) + RR * 0.92, turns = 4.2, pit = (s.h - 0.42) / turns, a0 = Math.atan2(an.z - s.z, an.x - s.x) + 0.9, H = (a, y, k = 1) => { const q = rho(y) * k; return V3([s.x + Math.cos(a) * q, s.y0 + y, s.z + Math.sin(a) * q]); };
+      pts.push(V3([an.x, g(an.x, an.z), an.z]), V3([an.x + hx * 0.7, g(an.x + hx * 0.7, an.z + hz * 0.7), an.z + hz * 0.7])); { const p = H(a0 - 1.1, 0.1, 3.4); p.y = g(p.x, p.z); const m = pts[1].clone().lerp(p, 0.5); if (m.distanceTo(p) > 1) { m.y = g(m.x, m.z); pts.push(m); } pts.push(p); const q = H(a0 - 0.45, 0.12, 1.5); q.y = g(q.x, q.z) + 0.04; pts.push(q); }
+      const n = Math.round(turns * 10), top = a0 + turns * TAU; for (let i = 0; i <= n; i++) { const a = a0 + i / n * turns * TAU; pts.push(H(a, 0.2 + (i / n) * turns * pit)); }
+      const yt = s.h + RR * 1.05; pts.push(V3([s.x + Math.cos(top + 0.5) * 0.16, s.y0 + yt - 0.02, s.z + Math.sin(top + 0.5) * 0.16]), V3([s.x, s.y0 + yt + 0.03, s.z]), V3([s.x + Math.cos(top + 0.4 + Math.PI) * 0.17, s.y0 + yt - 0.03, s.z + Math.sin(top + 0.4 + Math.PI) * 0.17])); rail = { top: 0 };
+      const mark = pts.length + 5; for (let i = 1; i <= n; i++) { const a = top + Math.PI - i / n * turns * TAU, y = 0.2 + (1 - i / n) * turns * pit - pit * 0.0; pts.push(H(a, Math.max(0.12, y))); }
+      { const a = a0 + Math.PI - 0.5, q = H(a - 0.3, 0.1, 1.9), e = H(a - 0.7, 0.1, 6), f = H(a - 0.8, 0.1, 10); for (const p of [q, e, f]) { p.y = g(p.x, p.z); pts.push(p); } }
+      const cv = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); cv.arcLengthDivisions = pts.length * 12; const N0 = Math.ceil(cv.getLength() / ds), P1 = cv.getSpacedPoints(N0); rail = { P: P1, stop: 0, off: 0 }; { const m = pts[mark]; let b = 1e9; P1.forEach((p, i) => { const d = p.distanceToSquared(m); if (d < b) { b = d; rail.stop = i; } }); } rail.off = N0 - Math.ceil(5 / ds); ri = 0; rest = 0; an.climbing = true; go = false; return true;
+    };
+    const railStep = (dt) => {
+      const n = rail.P.length - 1; let want = 0.62; if (ri >= rail.stop && rest < 16) { want = 0; rest += dt; } v += (want - v) * Math.min(1, dt * 2); const r0 = Math.floor(ri); ri = Math.min(n, ri + v * dt / ds); const r1 = Math.floor(ri);
+      for (let k = r0 + 1; k <= r1; k++) { const p = rail.P[k], gd = heightAt(p.x, p.z) + RR * 0.8; trail.unshift([p.x, p.z, p.y > gd + 0.05 ? p.y : null]); trail.pop(); dirty = true; } acc = 0;
+      const a = rail.P[Math.max(0, r1 - 2)], b = rail.P[Math.min(n, r1 + 2)], c = rail.P[r1]; an.x = c.x; an.z = c.z; an.yaw = Math.atan2(-(b.z - a.z), b.x - a.x); an.pit = Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z)); an.alt = Math.max(0, c.y - heightAt(c.x, c.z) - 0.05); base = an.yaw; ph = 0;
+      if (ri >= n - 0.5) { rail = null; an.climbing = false; an.alt = 0; an.pit = 0; timer = 2; }
+    };
     an.update = (dt, T, P) => {
-      if (dt <= 0) return; const dp = Math.hypot(P.x - an.x, P.z - an.z); timer -= dt;
+      if (dt <= 0) return; const dp = Math.hypot(P.x - an.x, P.z - an.z); timer -= dt; if (rail) railStep(dt);
       /* tujuan baru: cukup jauh, tidak berbalik tajam, jalurnya bebas batang; menyerah kalau terlalu lama supaya tidak berputar di tempat */
+      if (rail) { go = false; timer = 3; }
       if (go && timer <= 0) { go = false; timer = 1 + r() * 2; }
       if (!go && timer <= 0) { timer = 3; for (let k = 0; k < 30; k++) { const a = r() * TAU, R = 2 + r() * sp.walk.radius, x = home.x + Math.cos(a) * R, z = home.z + Math.sin(a) * R, ex = x - an.x, ez = z - an.z, D = Math.hypot(ex, ez), w = Math.atan2(-ez, ex) - base; if (D < 3 || (k < 22 && Math.abs(Math.atan2(Math.sin(w), Math.cos(w))) > 1.5) || heightAt(x, z) < WATER + 0.4) continue; let ok = true; if (env.blocked) for (let f = 0.15; f <= 1 && ok; f += 0.12) ok = !env.blocked(an.x + ex * f, an.z + ez * f, 0.45); if (ok) { tx = x; tz = z; go = true; timer = D / sp.walk.speed * 1.7 + 3; break; } } }
       const dx = tx - an.x, dz = tz - an.z, d = Math.hypot(dx, dz); if (go && d < 0.9) { go = false; timer = 5 + r() * 9; }
-      v += ((go ? sp.walk.speed * (dp < 3 ? 1.7 : 1) : 0) - v) * Math.min(1, dt * 1.6);
-      const wl = dp < 5 && !go ? 0.32 * S * 4 : 0.02; const l0 = lift; lift += (wl - lift) * Math.min(1, dt * 1.5); if (Math.abs(lift - l0) > 2e-4) dirty = true;
-      if (v > 0.01) {
+      if (!rail) v += ((go ? sp.walk.speed * (dp < 3 ? 1.7 : 1) : 0) - v) * Math.min(1, dt * 1.6);
+      const wl = rail && v < 0.05 ? 0.1 : dp < 5 && !go && !rail ? 0.32 * S * 4 : 0.02; const l0 = lift; lift += (wl - lift) * Math.min(1, dt * 1.5); if (Math.abs(lift - l0) > 2e-4) dirty = true;
+      if (v > 0.01 && !rail) {
         let w = Math.atan2(-dz, dx); if (env.blocked) for (const o of [0, 0.7, -0.7, 1.4, -1.4, 2.2]) if (!env.blocked(an.x + Math.cos(w + o) * 0.7, an.z - Math.sin(w + o) * 0.7, 0.2)) { w += o; break; }
         const e = w - base; base += clamp(Math.atan2(Math.sin(e), Math.cos(e)), -1, 1) * dt * 0.8; let st = v * dt; ph += st * 4.4; const h = base + 0.85 * Math.sin(ph); an.yaw = h; const x0 = an.x, z0 = an.z; an.x += Math.cos(h) * st; an.z -= Math.sin(h) * st;
         /* jarak antar titik jejak tetap: sisipkan titik baru setiap 4 cm */
         acc += st; while (acc >= ds) { acc -= ds; const f = st > 0 ? 1 - acc / st : 1; trail.unshift([lerp(x0, an.x, f), lerp(z0, an.z, f)]); trail.pop(); } dirty = true;
       }
       an.y = heightAt(an.x, an.z); const vis = dp < 45; if (vis && (dirty || !near)) { rebuild(); dirty = false; } near = vis;
-      const c = C0[NL], ly = !go && dp < 6 ? Math.atan2(-(P.z - an.z), P.x - an.x) - an.yaw : 0, lk = clamp(Math.atan2(Math.sin(ly), Math.cos(ly)), -0.6, 0.6); A.head.userData.look = (A.head.userData.look || 0) + (lk - (A.head.userData.look || 0)) * Math.min(1, dt * 2);
-      hg.position.set(c[0], c[1] - 0.01, c[2]); hg.rotation.set(0, an.yaw + A.head.userData.look, 0); A.head.userData.anim(T + seed); hit.position.set(an.x, an.y + 0.15, an.z);
+      const c = C0[NL], ly = !go && (!rail || v < 0.05) && dp < 6 ? Math.atan2(-(P.z - an.z), P.x - an.x) - an.yaw : 0, lk = clamp(Math.atan2(Math.sin(ly), Math.cos(ly)), -0.6, 0.6); A.head.userData.look = (A.head.userData.look || 0) + (lk - (A.head.userData.look || 0)) * Math.min(1, dt * 2);
+      hg.position.set(c[0], c[1] - 0.01, c[2]); hg.rotation.order = 'YZX'; hg.rotation.set(0, an.yaw + A.head.userData.look, rail ? clamp(an.pit, -1.2, 1.2) * (v < 0.05 ? 0.3 : 1) : 0); A.head.userData.anim(T + seed); hit.position.set(an.x, an.y + 0.15 + (an.alt || 0), an.z);
     };
     rebuild(); return an;
   },

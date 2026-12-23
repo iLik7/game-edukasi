@@ -120,7 +120,7 @@ export function rigify(A, R, K, merge, cache) {
     const by = new Map(); list.forEach((q) => (by.get(q.o.material) || by.set(q.o.material, []).get(q.o.material)).push(q)); let i = 0;
     for (const [mat, qs] of by) { const g = cache[i] || (cache[i] = mergeGeometries(qs.map(geoOf), false)); i++; const m = skinned(g, mat, K); m.receiveShadow = true; m.userData.layer = 'kulit'; out.push(m); }
   } else for (const q of list) { const m = skinned(geoOf(q), q.o.material, K, q.o); q.new = m; out.push(m); }
-  for (const g of [A.head, A.tail, ...A.legs]) g.removeFromParent(); list.forEach((q) => q.o.removeFromParent());
+  for (const g of [A.head, A.tail, ...A.legs]) g.removeFromParent(); list.forEach((q) => q.o.removeFromParent()); hold.userData = A.head.userData;
   out.forEach((m) => A.root.add(m)); A.head = hold; A.meshes = merge ? out : A.meshes.map((o) => (list.find((q) => q.o === o) || { new: o }).new); return A;
 }
 
