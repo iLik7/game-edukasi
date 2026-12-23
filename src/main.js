@@ -96,24 +96,23 @@ const foundCount=function(){return Object.keys(S.found).filter(function(k){retur
 const isTouch=('ontouchstart' in window)||(navigator.maxTouchPoints>0)||window.matchMedia('(pointer:coarse)').matches;
 const DEBUG=/[?&]debug/.test(location.search);
 /* ---------------- state ---------------- */
-const S={xp:0,found:{},trees:{},qdone:{},beh:{},mission:false};
-try{const j=localStorage.getItem(KEY);if(j){const o=JSON.parse(j);if(o&&typeof o==='object'){S.xp=o.xp|0;S.found=o.found||{};S.trees=o.trees||{};S.qdone=o.qdone||{};S.beh=o.beh||{};S.mission=!!o.mission}}}catch(e){}
+const S={xp:0,found:{},trees:{},qdone:{},beh:{},zones:{hutan:1},start:false,mission:false};
+try{const j=localStorage.getItem(KEY);if(j){const o=JSON.parse(j);if(o&&typeof o==='object'){S.xp=o.xp|0;S.found=o.found||{};S.trees=o.trees||{};S.qdone=o.qdone||{};S.beh=o.beh||{};S.zones=Object.assign({hutan:1},o.zones);S.start=!!o.start;S.mission=!!o.mission}}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 let toastT=0;
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){el.classList.remove('on')},2400)}
+/* target awal: tiga langkah singkat yang memperkenalkan seluruh permainan, lalu target jangka panjang */
+const NZ=7;
+function startSteps(){return [['Bedah 1 pohon',treeCount()>0],['Bedah 1 hewan',animalCount()+fishCount()>0],['Kunjungi dunia lain',Object.keys(S.zones).some(function(k){return k!=='hutan'})]]}
 function missionText(){
-  const n=foundCount(),t=treeCount();
-  if(!S.mission)return 'Temukan 6 lapisan batang: '+n+'/6';
-  if(t<TREES.length)return 'Bedah semua pohon bertanda: '+t+'/'+TREES.length;
-  if(animalCount()<AN.length)return 'Bedah hewan di hutan dan peternakan (kucing, sapi, kambing, ayam, kupu-kupu, katak): '+animalCount()+'/'+AN.length;
-  const mc=MO.filter(function(a){return S.trees[a.data.id]}).length;
-  if(mc<MO.length)return 'Bedah tumbuhan monokotil (kelapa, bambu) dan bandingkan dengan jati: '+mc+'/'+MO.length;
-  const gc=GEO.filter(function(a){return S.trees[a.data.id]}).length;
-  if(S.trees.daun&&gc<GEO.length)return 'Pelajari tanah, batuan, dan siklus air: '+gc+'/'+GEO.length;
-  if(!S.trees.daun)return 'Pelajari daun dan fotosintesis di anakan jati dekat jalan setapak.';
-  if(fishCount()<FI.length)return 'Selami danau dan bedah 5 jenis ikan: '+fishCount()+'/'+FI.length;
-  return 'Semua misi selesai. Coba kuis untuk XP tambahan.';
+  const st=startSteps(),k=st.findIndex(function(q){return !q[1]});
+  if(!S.start&&k>=0)return 'Langkah awal '+(st.filter(function(q){return q[1]}).length)+'/3: '+st[k][0]+(k===2?'. Ketuk peta untuk pasang penunjuk arah.':'');
+  const nz=Object.keys(S.zones).length,nv=HEROES.filter(function(H){return S.trees[H.id]}).length;
+  if(nz<NZ)return 'Jelajahi semua wilayah: '+nz+'/'+NZ;
+  if(nv<HEROES.length)return 'Bedah semua objek: '+nv+'/'+HEROES.length;
+  return 'Semua objek sudah dibedah. Coba kuis untuk XP tambahan.';
 }
+function checkStart(){if(!S.start&&startSteps().every(function(q){return q[1]})){S.start=true;award(30,'langkah awal selesai')}}
 function updProfile(){
   const lvl=Math.floor(S.xp/100)+1;
   $('#lvl').textContent='Level '+lvl;
@@ -134,6 +133,11 @@ try{
   renderer=new THREE.WebGLRenderer({canvas:$('#view'),antialias:false,powerPreference:'high-performance'});
 }catch(err){$('#nogl').style.display='flex';$('#loading').style.display='none';return}
 const canvas=renderer.domElement;
+/* HP bermemori kecil bisa mencabut grafik saat pindah aplikasi: simpan posisi, tawarkan muat ulang, dan pulih sendiri bila bisa */
+let glLost=false;
+canvas.addEventListener('webglcontextlost',function(e){e.preventDefault();glLost=true;save();try{sessionStorage.setItem('hi-pos',JSON.stringify([P.x,P.z,cam.yaw,tDay]))}catch(x){}$('#lost').style.display='flex'});
+canvas.addEventListener('webglcontextrestored',function(){let t=0;try{t=+sessionStorage.getItem('hi-re')||0}catch(x){}if(Date.now()-t>60000){try{sessionStorage.setItem('hi-re',Date.now())}catch(x){}location.reload()}});
+$('#lostB').addEventListener('click',function(){location.reload()});
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1;
 renderer.shadowMap.enabled=true;
@@ -553,7 +557,7 @@ function doEnter(i){
     else if(isFish()){dState.pitch=0.25;dState.dist=window.innerWidth<760?35:13;dState.depthT=0;dState.depth=0;dState.sun=0.3;dState.gas=0.25;dState.vy=0;dState.fy=0;dState.hold=0;dState.counter=true;dState.buoyOk=!!S.found[fk('buoy')];const a=$('#sun'),b=$('#depth'),g=$('#gas'),c=$('#counter');if(a)a.value=30;if(b)b.value=0;if(g)g.value=25;if(c)c.checked=true}
     else if(isAnimal()){dState.pitch=0.3;dState.dist=fitAnimal();dState.depthT=0;dState.depth=0;dState.sun=0.2;const a=$('#sun'),b=$('#depth');if(a)a.value=20;if(b)b.value=0}
     else{dState.pitch=0.5;dState.dist=window.innerWidth<760?19:14}
-    if(!S.trees[H.id]){S.trees[H.id]=1;award(10,isAnimal()?H.short+' dibedah':'pohon baru')}
+    if(!S.trees[H.id]){S.trees[H.id]=1;award(10,isAnimal()?H.short+' dibedah':'pohon baru');checkStart()}
     selected=null;renderChips();renderInfo();sunCaption();updProfile();resize();
     keys={};joy.x=0;joy.y=0;
     if(!RM){dIntro={t:0,d1:dState.dist};dState.dist*=1.7}
@@ -587,7 +591,7 @@ function openJournal(){
   }).join('');
   const leg=CATS.map(function(c){return '<span><i style="background:'+c.col+'"></i>'+c.name+'</span>'}).join('');
   openModal('<div class="head"><div><h2>Jurnal dan peta</h2><p style="color:var(--muted);font-size:14px">'+nv+'/'+HEROES.length+' objek dibedah, '+nl+'/'+TLAYERS.length+' lapisan batang</p></div><button class="x" type="button" data-close aria-label="Tutup">&times;</button></div>'+
-    '<div class="mapbox"><div class="mtabs"><button type="button" class="on" data-mv="hub">Hutan Ilmu</button><button type="button" data-mv="pulau">Seluruh pulau</button></div><canvas id="bigMap" width="720" height="720" aria-label="Peta Hutan Ilmu"></canvas><div class="legend">'+leg+'<span><i class="hollow"></i>Belum dibedah</span></div><p class="mhint">Ketuk titik di peta atau tombol Arahkan untuk memasang penunjuk arah.</p></div>'+groups+'<h3>Perilaku hewan <small>'+PERILAKU.filter(function(b){return S.beh[b.id]}).length+'/'+PERILAKU.length+'</small></h3><div class="grid">'+PERILAKU.map(function(b){return S.beh[b.id]?'<div class="jc"><b><i style="background:#ffb84d"></i>'+b.name+CHECK+'</b><em>'+b.who+'</em><p>'+b.text+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>???</b><em>'+b.who+'</em><p>'+b.hint+'</p></div>'}).join('')+'</div><h3>Fenomena cuaca <small>'+Object.keys(CUACA).filter(function(k){return S.beh[k]}).length+'/'+Object.keys(CUACA).length+'</small></h3><div class="grid">'+Object.keys(CUACA).map(function(k){const b=CUACA[k];return S.beh[k]?'<div class="jc"><b><i style="background:#6db7ff"></i>'+b.name+CHECK+'</b><em>'+b.who+'</em><p>'+b.text+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>???</b><em>'+b.who+'</em><p>'+b.hint+'</p></div>'}).join('')+'</div><h3>Lapisan batang</h3><div class="grid">'+lay+'</div>');
+    '<div class="mapbox"><div class="mtabs"><button type="button" class="on" data-mv="hub">Hutan Ilmu</button><button type="button" data-mv="pulau">Seluruh pulau</button></div><canvas id="bigMap" width="720" height="720" aria-label="Peta Hutan Ilmu"></canvas><div class="legend">'+leg+'<span><i class="hollow"></i>Belum dibedah</span></div><p class="mhint">Ketuk titik di peta atau tombol Arahkan untuk memasang penunjuk arah.</p></div>'+groups+'<h3>Perilaku hewan <small>'+PERILAKU.filter(function(b){return S.beh[b.id]}).length+'/'+PERILAKU.length+'</small></h3><div class="grid">'+PERILAKU.map(function(b){return S.beh[b.id]?'<div class="jc"><b><i style="background:#ffb84d"></i>'+b.name+CHECK+'</b><em>'+b.who+'</em><p>'+b.text+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>???</b><em>'+b.who+'</em><p>'+b.hint+'</p></div>'}).join('')+'</div><h3>Fenomena cuaca <small>'+Object.keys(CUACA).filter(function(k){return S.beh[k]}).length+'/'+Object.keys(CUACA).length+'</small></h3><div class="grid">'+Object.keys(CUACA).map(function(k){const b=CUACA[k];return S.beh[k]?'<div class="jc"><b><i style="background:#6db7ff"></i>'+b.name+CHECK+'</b><em>'+b.who+'</em><p>'+b.text+'</p></div>':'<div class="jc lock"><b><i style="background:#3b4f47"></i>???</b><em>'+b.who+'</em><p>'+b.hint+'</p></div>'}).join('')+'</div><h3>Lapisan batang</h3><div class="grid">'+lay+'</div><p class="beta">Versi uji coba. Materi masih ditinjau dan belum diperiksa ahli, jadi cocokkan dengan buku atau guru.</p>');
   nav.bigMap($('#bigMap'),P,cam.yaw,'hub');
   $('#sheet').querySelectorAll('[data-mv]').forEach(function(b){b.addEventListener('click',function(){$('#sheet').querySelectorAll('[data-mv]').forEach(function(x){x.classList.toggle('on',x===b)});nav.bigMap($('#bigMap'),P,cam.yaw,b.dataset.mv)})});
   $('#sheet').querySelectorAll('[data-go]').forEach(function(b){b.addEventListener('click',function(){pickTarget(+b.dataset.go)})});
@@ -651,6 +655,7 @@ $('#h2o').addEventListener('input',function(e){dState.h2o=+e.target.value/100});
 $('#forest').addEventListener('input',function(e){dState.forest=+e.target.value/100;sunCaption()});
 $('#counter').addEventListener('change',function(e){dState.counter=e.target.checked});
 function hideTip(){$('#tip').style.display='none'}
+if(isTouch){$('#tip').innerHTML='Dekati benda bertanda berlian kuning, lalu ketuk Bedah. Jalan pakai lingkaran kiri bawah, seret layar untuk melihat sekitar. Ketuk peta untuk pergi ke dunia lain. <b>Versi uji coba: materi masih ditinjau.</b><button type="button" id="tipX" aria-label="Tutup petunjuk">&times;</button>'}
 $('#tipX').addEventListener('click',hideTip);
 setTimeout(hideTip,20000);
 
@@ -925,6 +930,7 @@ terrain.update(P,true);
 $('#loading').classList.add('done');
 setTimeout(function(){$('#loading').style.display='none'},700);
 
+try{const q=JSON.parse(sessionStorage.getItem('hi-pos')||'null');sessionStorage.removeItem('hi-pos');if(q&&q.every(Number.isFinite)){P.x=q[0];P.z=q[1];P.y=heightAt(P.x,P.z);cam.yaw=q[2];tDay=q[3]}}catch(e){}
 /* link langsung ke satu objek: ?objek=harimau (tambah &kuis=1 untuk langsung ke kuis) */
 {const q=new URLSearchParams(location.search),id=q.get('objek'),i=id?HEROES.findIndex(function(h){return h.id===id}):-1;
   if(i>=0){const H=HEROES[i];P.x=H.x+4;P.z=H.z+5;P.y=heightAt(P.x,P.z);P.eyeS=0;cam.yaw=Math.atan2(4,5);terrain.update(P,true);doEnter(i);if(q.get('kuis')==='1')setTimeout(function(){if(mode==='dissect')startQuiz()},2600)}}
@@ -939,7 +945,7 @@ function updBiome(dt){
     const ws={hutan:b.hutan,hujan:b.hujan,gunung:b.gunung,peternakan:b.peternakan,gurun:b.gurun,pantai:b.pantai*1.5,laut:b.laut*2};
     for(const k in ws){s+=ws[k];d+=ws[k]*ZONE[k][1];c[0]+=ws[k]*ZONE[k][2][0];c[1]+=ws[k]*ZONE[k][2][1];c[2]+=ws[k]*ZONE[k][2][2]}
     bioT.d=d/s;bioT.c.setRGB(c[0]/s,c[1]/s,c[2]/s);
-    const dm=dominant(b);if(dm!==bioCur){bioCur=dm;const z=$('#zone');z.innerHTML='<small>Memasuki</small>'+ZONE[dm][0];z.classList.remove('on');void z.offsetWidth;z.classList.add('on')}}
+    const dm=dominant(b);if(!S.zones[dm]){S.zones[dm]=1;save();checkStart();updProfile()}if(dm!==bioCur){bioCur=dm;const z=$('#zone');z.innerHTML='<small>Memasuki</small>'+ZONE[dm][0];z.classList.remove('on');void z.offsetWidth;z.classList.add('on')}}
   sky.fogD+=(bioT.d*(1-0.55*smooth(70,140,P.y))-sky.fogD)*Math.min(1,dt*0.8);sky.tint.lerp(bioT.c,Math.min(1,dt*0.8));
 }
 function step(dt){
@@ -992,7 +998,7 @@ function perfWatch(dt){
 function frame(now){
   fpsTick(now-last);
   const dt=Math.max(0,Math.min(0.05,(now-last)/1000));last=now;
-  if(!paused){step(dt);perfWatch(dt)}
+  if(!paused&&!glLost){step(dt);perfWatch(dt)}
   requestAnimationFrame(frame);
 }
 if(DEBUG){window.__hi.pause=function(v){paused=v!==false};window.__hi.step=step}

@@ -159,3 +159,7 @@ Lingkungan (ronde 5): src/atmo.js menambal potongan shader three.js sehingga sem
 Kelancaran di HP (ronde 6): semua shader dan data disiapkan saat layar muat (fx.warm), petak tanah dicicil maksimal 1,5 ms per frame, data pohon dikirim seperlunya, satu lampu dipakai bergantian untuk matahari dan bulan, jalur cahaya murah LITE di mode Hemat (src/atmo.js), dan resolusi menyesuaikan otomatis untuk mengejar di atas 35 FPS. Aturan penting: jangan mengubah castShadow atau jumlah lampu saat main, karena semua shader akan disusun ulang.
 
 Gerakan khusus dan muka: src/rig.js punya tiga mode, yaitu langkah biasa, lompat (katak, tarsius: jongkok, tolak, melayang, mendarat) dan melata (komodo: badan meliuk, kaki menyamping, lidah menjulur). Penyu mengayuh sirip dan dua ekor berenang di laut, kepiting melambaikan capit, kupu-kupu mengepak lalu melayang. src/face.js membuat mata tertanam dengan kelopak, moncong, hidung dan garis mulut. Proporsi sapi, kerbau, banteng, domba, kambing, rusa, unta, kucing, harimau, macan tutul, orangutan, tarsius, komodo, penyu dan katak dirapikan. Bentuk dan pola tubuh perlu validasi ahli satwa.
+
+## Rilis
+
+Versi uji coba: materi belum diperiksa ahli. Gambar preview link ada di `assets/og.jpg`, ikon di `assets/icon-*.png`, dan `manifest.webmanifest` untuk pemasangan di layar utama. Bila konteks WebGL hilang, posisi disimpan lalu pemain ditawari muat ulang.

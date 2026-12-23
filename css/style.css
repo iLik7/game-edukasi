@@ -255,3 +255,7 @@ body.behon #tip{visibility:hidden}
 #panel .acts{display:flex;gap:8px;margin:4px 0 12px}#panel .acts button{flex:1;min-height:40px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:inherit;font:700 13px/1 inherit;font-family:inherit;cursor:pointer}#panel .acts button:hover{background:rgba(255,255,255,.12)}#panel .acts [aria-pressed="true"]{background:var(--sun);color:#1b1a0e;border-color:transparent}
 /* HP: efek kaca buram di atas kanvas 3D memaksa seluruh layar dihitung ulang tiap frame */
 @media (pointer:coarse){*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}#act,#zoomB button,#wp{background:rgba(8,16,14,.78)}}
+#lost{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;background:#0c1f1b;color:#fff}
+#lost h2{font:700 24px var(--f-display);margin:0 0 8px}#lost p{margin:0 0 18px;color:var(--muted)}
+#lostB{min-height:48px;padding:0 24px;border:0;border-radius:999px;background:var(--sun);color:#1b1b12;font:700 16px var(--f-display);cursor:pointer}
+.beta{margin:18px 0 0;font-size:13px;color:var(--muted)}
