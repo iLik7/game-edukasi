@@ -177,3 +177,5 @@ Monyet ekor panjang (fauna latar) kini memakai makePrimate dengan rangka gerak p
 Hewan latar lain dirombak: biawak air dan kadal gurun (src/species/latar.js, tabel LATAR di main.js), bajing kelapa, kuntul kecil, dan kawanan burung per jenis (src/biolife.js).
 
 Eksperimen pohon (tombol Eksperimen saat membedah pohon, atau `?objek=jati&coba=1`): tebak, coba, geser waktu, lihat akibatnya. Mesin umum `src/lab.js`, adegan `src/treelab.js`, isi `src/objects/pohon-lab.js` (kupas kulit, tutup stomata, gelap total; rujukan ada di berkas itu). Eksperimen untuk objek lain: tulis berkas data dan adegan dengan `set()` dan `update()`, lalu pakai `createLab`.
+
+Lebah: satu model di `src/bee.js` (pekerja, ratu, jantan; versi ringan `createSwarm` untuk dunia). Sarang di `src/farm.js` berisi ratu dengan pengiring, pekerja yang merayap, dan satu lebah yang menari goyang.

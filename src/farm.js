@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
 import { stage } from './geo.js';
+import { createBee, createSwarm } from './bee.js';
 
 /* FASE 2: PETERNAKAN & SAWAH. Dunia: petak sawah bertingkat berair, kandang, kotak lebah, tumpukan kompos.
    Bedah statis: tanaman padi (umur tanaman), sarang lebah (siklus hidup), kompos (waktu & suhu). */
@@ -11,6 +12,9 @@ const ellG = (r, p, seg = 10) => new THREE.SphereGeometry(1, seg, Math.max(6, se
 const tubeG = (pts, r, seg = 12, rs = 6) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), seg, r, rs);
 function tex(N, draw, rep, srgb = true) { const c = document.createElement('canvas'); c.width = c.height = N; draw(c.getContext('2d'), N); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (rep) t.repeat.set(rep[0], rep[1]); return t; }
 
+/* serat kayu untuk kotak dan bingkai sarang */
+let WOOD = null;
+const woodTex = () => WOOD || (WOOD = tex(256, (x, N) => { const r = rng(91); x.fillStyle = '#d9b98a'; x.fillRect(0, 0, N, N); for (let i = 0; i < 260; i++) { x.strokeStyle = r() < 0.6 ? 'rgba(130,88,44,' + (0.08 + r() * 0.16) + ')' : 'rgba(255,238,205,0.16)'; x.lineWidth = 0.6 + r() * 2; const y = r() * N; x.beginPath(); x.moveTo(0, y); x.bezierCurveTo(N * 0.3, y + (r() - 0.5) * 9, N * 0.7, y + (r() - 0.5) * 9, N, y); x.stroke(); } for (let i = 0; i < 3; i++) { const cx = r() * N, cy = r() * N; for (let k = 5; k > 0; k--) { x.strokeStyle = 'rgba(110,68,30,0.35)'; x.lineWidth = 1.4; x.beginPath(); x.ellipse(cx, cy, k * 5, k * 2.2, 0, 0, TAU); x.stroke(); } } }));
 /* rumpun padi: beberapa helai daun melengkung (+ malai bila sudah berbunga) */
 function riceTuft(r, h = 0.9, panicle = 0) {
   const g = [];
@@ -74,19 +78,27 @@ export function buildFarm(scene, heightAt, spots) {
   /* kotak lebah + lebah yang terbang */
   const bees = [];
   { const [hx, hz] = spots.lebah, y = heightAt(hx, hz), g = new THREE.Group(); g.position.set(hx, y, hz); G.add(g);
-    const wood = new THREE.MeshStandardMaterial({ color: C(0.86, 0.75, 0.5), roughness: 0.8 });
-    const box = new THREE.Mesh(mergeGeometries([new THREE.BoxGeometry(0.6, 0.5, 0.5).translate(0, 0.75, 0), new THREE.BoxGeometry(0.6, 0.25, 0.5).translate(0, 1.13, 0), new THREE.BoxGeometry(0.7, 0.06, 0.6).translate(0, 1.28, 0), ...[[-0.25, -0.2], [0.25, -0.2], [-0.25, 0.2], [0.25, 0.2]].map(([a, b]) => new THREE.BoxGeometry(0.05, 0.5, 0.05).translate(a, 0.25, b))]), wood);
-    box.castShadow = true; g.add(box);
-    const bm = new THREE.MeshStandardMaterial({ color: C(0.9, 0.7, 0.15) }); for (let i = 0; i < 10; i++) { const b = new THREE.Mesh(ellG([0.03, 0.02, 0.02], [0, 0, 0], 6), bm); g.add(b); bees.push(b); }
-    /* bunga-bunga di sekitar kotak lebah */
-    const fl = []; for (let i = 0; i < 60; i++) { const a = r() * TAU, rr = 1.5 + r() * 5, x = Math.cos(a) * rr, z = Math.sin(a) * rr, yy = heightAt(hx + x, hz + z) - y; fl.push(new THREE.CylinderGeometry(0.01, 0.01, 0.4, 3).translate(x, yy + 0.2, z), ellG([0.06, 0.03, 0.06], [x, yy + 0.42, z], 6)); }
-    g.add(new THREE.Mesh(mergeGeometries(fl.filter((_, i) => i % 2 === 0)), new THREE.MeshStandardMaterial({ color: C(0.3, 0.55, 0.2) })), new THREE.Mesh(mergeGeometries(fl.filter((_, i) => i % 2 === 1)), new THREE.MeshStandardMaterial({ color: C(0.95, 0.8, 0.2) }))); }
+    /* kotak sarang: badan bertingkat, atap seng, papan pendaratan, celah pintu, pegangan */
+    const wood = new THREE.MeshStandardMaterial({ map: woodTex(), color: C(0.98, 0.9, 0.72), roughness: 0.8 }), dark = new THREE.MeshStandardMaterial({ color: C(0.08, 0.05, 0.03), roughness: 1 }), seng = new THREE.MeshStandardMaterial({ color: C(0.72, 0.75, 0.77), roughness: 0.38, metalness: 0.7 });
+    const B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), kayu = [B(0.6, 0.42, 0.5, 0, 0.77, 0), B(0.6, 0.26, 0.5, 0, 1.12, 0), B(0.64, 0.05, 0.54, 0, 0.535, 0), B(0.5, 0.025, 0.2, 0, 0.525, 0.35)]; for (const [a, b] of [[-0.25, -0.2], [0.25, -0.2], [-0.25, 0.2], [0.25, 0.2]]) kayu.push(B(0.05, 0.52, 0.05, a, 0.26, b));
+    for (const yy of [0.98, 1.25]) kayu.push(B(0.625, 0.022, 0.525, 0, yy, 0)); for (const yy of [0.84, 1.14]) for (const sd of [-1, 1]) kayu.push(B(0.022, 0.03, 0.2, sd * 0.31, yy, 0));
+    const box = new THREE.Mesh(mergeGeometries(kayu), wood); box.castShadow = box.receiveShadow = true; const atap = new THREE.Mesh(mergeGeometries([B(0.7, 0.035, 0.6, 0, 1.3, 0), B(0.7, 0.06, 0.015, 0, 1.27, 0.3), B(0.7, 0.06, 0.015, 0, 1.27, -0.3)]), seng); atap.castShadow = true; g.add(box, atap, new THREE.Mesh(B(0.4, 0.03, 0.01, 0, 0.575, 0.252), dark));
+    /* bunga liar bermahkota di sekitar kotak */
+    const batang = [], helai = [], pusat = [], cc = [C(0.98, 0.95, 0.9), C(0.98, 0.78, 0.2), C(0.72, 0.5, 0.86)], kepalaBunga = [];
+    for (let i = 0; i < 64; i++) { const a = r() * TAU, rr = 1.4 + r() * 4.6, x = Math.cos(a) * rr, z = Math.sin(a) * rr, h = 0.28 + r() * 0.2, yy = heightAt(hx + x, hz + z) - y, k = i % 3, lx = (r() - 0.5) * 0.35, lz = (r() - 0.5) * 0.35; batang.push(new THREE.CylinderGeometry(0.006, 0.009, h, 3).translate(x, yy + h / 2, z)); kepalaBunga.push([x, yy + h + 0.045, z]);
+      const n = 8, P = []; for (let q = 0; q < n; q++) { const b = q / n * TAU, w = 0.3, R = 0.085, pt = (an, ra, up) => [x + Math.cos(an) * ra, yy + h + up + Math.cos(an) * ra * lx + Math.sin(an) * ra * lz, z + Math.sin(an) * ra], o = pt(b, 0.012, 0), l = pt(b - w, R * 0.75, 0.012), m = pt(b, R, 0.004), e = pt(b + w, R * 0.75, 0.012); P.push(...o, ...e, ...m, ...o, ...m, ...l); }
+      const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const nn = [], col = []; for (let q = 0; q < P.length / 3; q++) { nn.push(0, 1, 0); col.push(cc[k].r, cc[k].g, cc[k].b); } pg.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); pg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); helai.push(pg); pusat.push(ellG([0.024, 0.014, 0.024], [x, yy + h + 0.008, z], 6)); }
+    g.add(new THREE.Mesh(mergeGeometries(batang), new THREE.MeshStandardMaterial({ color: C(0.3, 0.52, 0.2), roughness: 0.8 })), new THREE.Mesh(mergeGeometries(helai), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide })), new THREE.Mesh(mergeGeometries(pusat), new THREE.MeshStandardMaterial({ color: C(0.92, 0.62, 0.1), roughness: 0.9 })));
+    /* lebah pencari makan: pintu sarang -> bunga -> hinggap sebentar -> pulang */
+    const NB = 16, sw = createSwarm(NB, 0.075); g.add(sw.group); const jalan = Array.from({ length: NB }, (_, i) => ({ t: r(), d: 9 + r() * 6, f: Math.floor(r() * 64), yaw: 0 })), pintu = V(0, 0.6, 0.4), p = V(0, 0, 0), q = V(0, 0, 0);
+    bees.push((dt, T) => { jalan.forEach((o, i) => { o.t += dt / o.d; if (o.t > 1) { o.t -= 1; o.f = Math.floor(r() * 64); } const f = kepalaBunga[o.f], di = (t, out) => { const go = t < 0.36 ? smooth(0, 0.36, t) : t < 0.64 ? 1 : 1 - smooth(0.64, 1, t), arc = Math.sin(go * Math.PI) * 0.9, w = Math.sin(go * Math.PI); return out.set(lerp(pintu.x, f[0], go) + Math.sin(T * 1.9 + i * 2) * 0.22 * w, lerp(pintu.y, f[1], go) + arc + Math.sin(T * 3.1 + i) * 0.08 * w, lerp(pintu.z, f[2], go) + Math.cos(T * 1.6 + i * 3) * 0.22 * w); };
+      di(o.t, p); di(Math.min(1, o.t + 0.01), q); q.sub(p); const v = Math.hypot(q.x, q.z), diam = o.t > 0.36 && o.t < 0.64; if (v > 0.002) { const a = Math.atan2(-q.z, q.x), dl = ((a - o.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI; o.yaw += dl * Math.min(1, dt * 6); } else if (diam) o.yaw += dt * 0.5; sw.set(i, p.x, p.y, p.z, o.yaw, clamp(q.y * 1.5, -0.6, 0.6), diam ? 0.02 : T); }); sw.commit(); }); }
   /* tumpukan kompos dari bambu */
   { const [kx, kz] = spots.kompos, y = heightAt(kx, kz), g = new THREE.Group(); g.position.set(kx, y, kz); G.add(g);
     const bam = new THREE.MeshStandardMaterial({ color: C(0.7, 0.6, 0.35), roughness: 0.8 }), slats = [];
     for (let k = 0; k < 4; k++) for (let q = 0; q < 4; q++) { const a = k * Math.PI / 2; slats.push(new THREE.BoxGeometry(2.2, 0.12, 0.08).translate(0, 0.2 + q * 0.28, 1.1).rotateY(a)); }
     g.add(new THREE.Mesh(mergeGeometries(slats), bam), Object.assign(new THREE.Mesh(ellG([1.05, 0.7, 1.05], [0, 0.5, 0], 16), new THREE.MeshStandardMaterial({ color: C(0.3, 0.22, 0.14), roughness: 1 })), { castShadow: true })); }
-  return { update(P, T) { for (const q of rice) { const e = Math.hypot(P.x - q.p.cx, P.z - q.p.cz); q.im.count = Math.ceil(q.n * (e < 30 ? 1 : e < 60 ? 0.6 : 0.35)); } const [hx, hz] = spots.lebah; if (Math.hypot(P.x - hx, P.z - hz) < 60) bees.forEach((b, i) => { const a = T * (0.8 + i * 0.13) + i, rr = 0.8 + (i % 4) * 0.8; b.position.set(Math.cos(a) * rr, 0.9 + Math.sin(T * 2 + i) * 0.4, Math.sin(a * 1.3) * rr); }); G.visible = Math.hypot(P.x - spots.center[0], P.z - spots.center[1]) < 260; } };
+  return { update(P, T) { for (const q of rice) { const e = Math.hypot(P.x - q.p.cx, P.z - q.p.cz); q.im.count = Math.ceil(q.n * (e < 30 ? 1 : e < 60 ? 0.6 : 0.35)); } const [hx, hz] = spots.lebah; const dekat = Math.hypot(P.x - hx, P.z - hz) < 45, dT = clamp(T - (bees.T ?? T), 0, 0.1); bees.T = T; if (dekat) bees.forEach((f) => f(dT, T)); G.visible = Math.hypot(P.x - spots.center[0], P.z - spots.center[1]) < 260; } };
 }
 
 /* ================= BEDAH: TANAMAN PADI ================= */
@@ -142,39 +154,52 @@ export function buildRiceDissect(renderer) {
 
 /* ================= BEDAH: SARANG LEBAH MADU ================= */
 export function buildHiveDissect(renderer) {
-  const S = stage(renderer, ['#6a4a18', '#1c1206'], 4.4), r = rng(31);
-  /* sisiran heksagonal dari lilin */
-  const R = 0.28, cells = [], kinds = [];
-  for (let j = -6; j <= 6; j++) for (let i = -7; i <= 7; i++) { const x = i * R * 1.75 + (j % 2 ? R * 0.875 : 0), y = 2.2 + j * R * 1.52; if (Math.hypot(x / 1.4, y - 2.2) > 3) continue; cells.push([x, y]); const d = Math.hypot(x, (y - 2.2) * 1.2); kinds.push(d < 1.2 ? 'anak' : d < 2.2 ? 'roti' : 'madu'); }
-  const waxM = new THREE.MeshStandardMaterial({ color: C(0.95, 0.82, 0.45), roughness: 0.55, side: THREE.DoubleSide });
-  const walls = cells.map(([x, y]) => new THREE.CylinderGeometry(R, R, 0.5, 6, 1, true).rotateX(Math.PI / 2).rotateZ(Math.PI / 6).translate(x, y, 0));
-  S.add('sisiran', new THREE.Mesh(mergeGeometries(walls), waxM));
-  S.add('sisiran', new THREE.Mesh(new THREE.BoxGeometry(5.2, 4.4, 0.04).translate(0, 2.2, -0.25), waxM));
-  /* isi sel */
-  const honeyM = new THREE.MeshPhysicalMaterial({ color: C(0.95, 0.6, 0.08), roughness: 0.05, transmission: 0.2, clearcoat: 1 }), capM = new THREE.MeshStandardMaterial({ color: C(0.98, 0.92, 0.7), roughness: 0.7 });
-  const pollenM = new THREE.MeshStandardMaterial({ color: C(0.9, 0.55, 0.15), roughness: 0.9 });
-  const H = [], Cp = [], Pl = [], brood = [];
-  cells.forEach(([x, y], i) => { const k = kinds[i]; if (k === 'madu') { H.push(new THREE.CylinderGeometry(R * 0.85, R * 0.85, 0.35, 6).rotateX(Math.PI / 2).rotateZ(Math.PI / 6).translate(x, y, -0.05)); if (r() < 0.6) Cp.push(new THREE.CircleGeometry(R * 0.9, 6).rotateZ(Math.PI / 6).translate(x, y, 0.24)); } else if (k === 'roti') Pl.push(new THREE.CylinderGeometry(R * 0.8, R * 0.8, 0.25, 6).rotateX(Math.PI / 2).rotateZ(Math.PI / 6).translate(x, y, -0.1)); else brood.push([x, y]); });
-  S.add('madu', new THREE.Mesh(mergeGeometries(H), honeyM)); S.add('madu', new THREE.Mesh(mergeGeometries(Cp), capM)); S.add('roti', new THREE.Mesh(mergeGeometries(Pl), pollenM));
+  const S = stage(renderer, ['#7a5a26', '#241707'], 0), r = rng(31); S.scene.environmentIntensity = 0.42;
+  /* sisiran di dalam bingkai kayu. Sel segi enam berujung atas, rapat tanpa celah, dinding tebal di bibir, dasar cekung */
+  const R = 0.28, DX = R * Math.sqrt(3), DY = R * 1.5, CY = 2.2, cells = [], pt = (k, rad) => { const a = Math.PI / 6 + k * Math.PI / 3; return [Math.cos(a) * rad, Math.sin(a) * rad]; }, hash = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
+  for (let j = -5; j <= 5; j++) for (let i = -6; i <= 6; i++) { const x = i * DX + (j & 1 ? DX / 2 : 0), y = CY + j * DY; if (Math.abs(x) > 3.02) continue; const d = Math.hypot(x, (y - CY + 0.25) * 1.25) + (hash(x, y) - 0.5) * 0.35; cells.push({ x, y, d, k: d < 1.45 ? 'anak' : d < 2.05 ? 'roti' : 'madu' }); }
+  /* menyusun permukaan dari cincin segi enam: rings = [jari-jari, z, warna] */
+  const build = () => ({ P: [], N: [], Q: [] }), done = (b) => { let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.Q, 3)); if (b !== wax) g = mergeVertices(g, 1e-4); g.computeVertexNormals(); return g; };
+  const rings = (b, x, y, L, jz = 0) => { for (let i = 0; i + 1 < L.length; i++) for (let k = 0; k < 6; k++) { const [r0, z0, c0] = L[i], [r1, z1, c1] = L[i + 1], v = (kk, rr, zz, c) => { const [a, e] = pt(kk % 6, rr); b.P.push(x + a, y + e, zz + (rr > 0 && jz ? (hash(x + kk % 6, y + zz * 9) - 0.5) * jz : 0)); b.Q.push(c.r, c.g, c.b); }; v(k, r0, z0, c0); v(k + 1, r0, z0, c0); v(k, r1, z1, c1); v(k + 1, r0, z0, c0); v(k + 1, r1, z1, c1); v(k, r1, z1, c1); } };
+  const wax = build(), hon = build(), capH = build(), bread = build(), capB = build(), brood = [];
+  for (const c of cells) { const { x, y, k } = c, h = hash(x, y), tua = 1 - smooth(1.2, 2.6, c.d), bibir = C(0.98, 0.88, 0.58).lerp(C(0.82, 0.62, 0.34), tua * 0.8), dalam = C(0.86, 0.66, 0.3).lerp(C(0.5, 0.33, 0.16), tua * 0.85), dasar = dalam.clone().multiplyScalar(0.62);
+    rings(wax, x, y, [[R, 0.235, bibir], [R * 0.955, 0.25, bibir], [R * 0.9, 0.25, bibir], [R * 0.865, 0.225, bibir.clone().lerp(dalam, 0.5)], [R * 0.84, -0.2, dasar], [0, -0.27, dasar.clone().multiplyScalar(0.85)]]);
+    if (k === 'madu') { const atas = y > CY + 0.7, tutup = h < (atas ? 0.88 : c.d > 2.7 ? 0.5 : 0.12); c.tutup = tutup; const m = C(1, 0.66 - h * 0.12, 0.12); if (tutup) { const w = C(0.97, 0.86, 0.6).lerp(C(0.92, 0.72, 0.4), h * 0.8); rings(capH, x, y, [[R * 0.93, 0.235, w.clone().multiplyScalar(0.8)], [R * 0.78, 0.262, w], [R * 0.45, 0.272, w], [0, 0.262, w.clone().multiplyScalar(0.94)]], 0.022); } else rings(hon, x, y, [[R * 0.862, 0.17 - h * 0.1, m], [R * 0.6, 0.135 - h * 0.1, m], [0, 0.125 - h * 0.1, m]]); }
+    else if (k === 'roti') { const w = [C(0.96, 0.7, 0.14), C(0.88, 0.45, 0.12), C(0.72, 0.32, 0.14), C(0.93, 0.82, 0.38), C(0.62, 0.5, 0.18)][Math.floor(h * 5)], z = 0.02 + hash(y, x) * 0.12; rings(bread, x, y, [[R * 0.862, z - 0.03, w.clone().multiplyScalar(0.7)], [R * 0.62, z + 0.015, w], [R * 0.3, z, w.clone().multiplyScalar(0.9)], [0, z + 0.02, w]], 0.05); }
+    else { const w = C(0.82, 0.6, 0.34).lerp(C(0.7, 0.48, 0.25), h); brood.push([x, y, h]); rings(capB, x, y, [[R * 0.93, 0.235, w.clone().multiplyScalar(0.72)], [R * 0.75, 0.29, w], [R * 0.42, 0.318, w.clone().multiplyScalar(1.05)], [0, 0.325, w.clone().multiplyScalar(1.05)]], 0.018); } }
+  const vm = (o) => { const m = new THREE.MeshPhysicalMaterial(Object.assign({ vertexColors: true, side: THREE.DoubleSide }, o)); m.userData.keepEmi = true; return m; };
+  S.add('sisiran', new THREE.Mesh(done(wax), vm({ roughness: 0.5 }))); S.add('madu', new THREE.Mesh(done(hon), vm({ roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.05 }))); S.add('madu', new THREE.Mesh(done(capH), vm({ roughness: 0.62 }))); S.add('roti', new THREE.Mesh(done(bread), vm({ roughness: 0.95 })));
+  for (const id of ['sisiran', 'madu', 'roti']) S.ent[id].meshes.forEach((m) => { m.castShadow = false; });
+  /* bingkai kayu sarang stup */
+  { const B = (w, h, x, y, rot) => { const g = new THREE.BoxGeometry(w, h, 0.62).translate(0, 0, 0), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * w / 2.4, u.getY(i) * h / 2.4); if (rot) g.rotateZ(Math.PI / 2); return g.translate(x, y, 0); }; const W2 = 3.36, H2 = 2.52, m = new THREE.Mesh(mergeGeometries([B(W2 * 2 + 1.1, 0.34, 0, CY + H2 + 0.12), B(W2 * 2 + 0.24, 0.24, 0, CY - H2 - 0.06), B(H2 * 2, 0.24, -W2, CY, 1), B(H2 * 2, 0.24, W2, CY, 1)]), new THREE.MeshStandardMaterial({ map: woodTex(), roughness: 0.75 })); m.castShadow = m.receiveShadow = true; S.scene.add(m); const back = new THREE.Mesh(new THREE.PlaneGeometry(W2 * 2, H2 * 2).translate(0, CY, -0.28), new THREE.MeshStandardMaterial({ color: C(0.62, 0.44, 0.2), roughness: 0.8, side: THREE.DoubleSide })); back.receiveShadow = true; S.scene.add(back); }
   /* anakan: telur -> larva -> pupa (bertutup) sesuai slider waktu */
-  const eggM = new THREE.MeshStandardMaterial({ color: C(0.98, 0.97, 0.94) }), larvaM = new THREE.MeshStandardMaterial({ color: C(0.97, 0.95, 0.88), roughness: 0.4 }), broodCapM = new THREE.MeshStandardMaterial({ color: C(0.75, 0.55, 0.3), roughness: 0.8 });
-  const egg = S.add('anak', new THREE.Mesh(mergeGeometries(brood.map(([x, y]) => ellG([0.02, 0.06, 0.02], [x, y, -0.15], 5))), eggM));
-  const larva = S.add('anak', new THREE.Mesh(mergeGeometries(brood.map(([x, y]) => new THREE.TorusGeometry(0.11, 0.06, 6, 10, Math.PI * 1.6).translate(x, y, -0.05))), larvaM));
-  const pupa = S.add('anak', new THREE.Mesh(mergeGeometries(brood.map(([x, y]) => new THREE.CircleGeometry(R * 0.9, 6).rotateZ(Math.PI / 6).translate(x, y, 0.24))), broodCapM));
-  /* lebah: ratu (panjang), pekerja, jantan (besar, mata besar) */
-  const bee = (L, w, eye) => { const g = [ellG([0.14 * w, 0.12 * w, 0.12 * w], [0.1, 0, 0], 8), ellG([0.1 * w, 0.1 * w, 0.1 * w], [0.27, 0, 0], 8), ellG([0.26 * L, 0.12 * w, 0.12 * w], [-0.22 * L, 0, 0], 10)]; if (eye) g.push(ellG([0.07, 0.07, 0.07], [0.3, 0.05, 0.08], 6), ellG([0.07, 0.07, 0.07], [0.3, 0.05, -0.08], 6)); g.push(new THREE.CircleGeometry(0.22, 8).scale(1.3, 0.5, 1).rotateX(-Math.PI / 2 + 0.3).translate(0, 0.12, 0.14), new THREE.CircleGeometry(0.22, 8).scale(1.3, 0.5, 1).rotateX(-Math.PI / 2 - 0.3).translate(0, 0.12, -0.14)); return mergeGeometries(g.map((x) => x.index ? x.toNonIndexed() : x)); };
-  const yM = new THREE.MeshStandardMaterial({ color: C(0.75, 0.55, 0.15), roughness: 0.6, side: THREE.DoubleSide }), qM = new THREE.MeshStandardMaterial({ color: C(0.65, 0.4, 0.12), roughness: 0.5, side: THREE.DoubleSide }), dM = new THREE.MeshStandardMaterial({ color: C(0.4, 0.3, 0.15), roughness: 0.6, side: THREE.DoubleSide });
-  const queen = S.add('ratu', new THREE.Mesh(bee(1.7, 1.1, false), qM)); queen.position.set(0.3, 2.3, 0.45);
-  const workers = new THREE.Group(); S.scene.add(workers); const wg = bee(1, 1, false);
-  for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(wg, yM); if (i === 0) S.add('pekerja', m, workers); else workers.add(m); }
-  const drone = S.add('jantan', new THREE.Mesh(bee(1.25, 1.35, true), dM)); drone.position.set(-1.7, 3.2, 0.5); drone.rotation.z = 0.4;
-  const state = { yaw: 0.0, yaw0: 0.0, pitch: 0.12, dist: 10, user: false, sun: 0.5, depth: 0, depthT: 0 };
-  return S.finish(state, V(0, 2.2, 0), {
+  const putih = (g) => { const o = g.index ? g.toNonIndexed() : g; return o; };
+  const egg = S.add('anak', new THREE.Mesh(mergeGeometries(brood.map(([x, y, h]) => putih(ellG([0.022, 0.075, 0.022], [0, 0, 0], 7).rotateX(1.1).rotateZ(h * 6).translate(x, y, -0.17)))), new THREE.MeshStandardMaterial({ color: C(0.99, 0.98, 0.95), roughness: 0.35 })));
+  const larvaM = new THREE.MeshPhysicalMaterial({ color: C(0.98, 0.95, 0.87), roughness: 0.28, clearcoat: 0.6 }), larvaG = (() => { const g = new THREE.TorusGeometry(0.115, 0.066, 9, 26, Math.PI * 1.65), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), a = (Math.atan2(y, x) + TAU) % TAU, t = a / (Math.PI * 1.65), cx = Math.cos(a) * 0.115, cy = Math.sin(a) * 0.115, k = (0.55 + 0.45 * Math.sin(Math.PI * clamp(t, 0, 1))) * (1 + 0.07 * Math.cos(t * TAU * 11)); p.setXYZ(i, cx + (x - cx) * k, cy + (y - cy) * k, p.getZ(i) * k); } g.computeVertexNormals(); return g; })();
+  const larva = new THREE.InstancedMesh(larvaG, larvaM, brood.length); S.add('anak', larva); larva.castShadow = false; const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), P4 = V(0, 0, 0), S4 = V(1, 1, 1), ZZ = V(0, 0, 1); let larvaD = -1;
+  const pupa = S.add('anak', new THREE.Mesh(done(capB), vm({ roughness: 0.85 }))); pupa.castShadow = egg.castShadow = false;
+  /* lebah merayap di permukaan sisiran: punggung menghadap kita */
+  const pool = {}, mk = (kasta, id, s) => { const b = createBee(kasta, pool), h = new THREE.Group(), tilt = new THREE.Group(); tilt.rotation.x = Math.PI / 2; tilt.add(b.group); h.add(tilt); h.scale.setScalar(s); h.position.z = 0.27 + 0.25 * s; S.scene.add(h); b.meshes.forEach((m) => { const p = m.parent, sh = m.castShadow; S.add(id, m, p); m.castShadow = sh; if (m.userData.noAO) m.receiveShadow = false; }); return { b, h, x: 0, y: CY, a: 0, st: 0, ph: r() * 9 }; };
+  const place = (o, T) => { o.h.position.x = o.x; o.h.position.y = o.y; o.h.rotation.z = o.a; o.b.pose(T, 0, o.st, o.ph); }, belok = (a, b, t) => a + (((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI) * Math.min(1, t);
+  const ratu = mk('ratu', 'ratu', 1.08), jantan = mk('jantan', 'jantan', 1.1), penari = mk('pekerja', 'pekerja', 0.95), iring = Array.from({ length: 6 }, () => mk('pekerja', 'pekerja', 0.95)), jalan = Array.from({ length: 6 }, () => mk('pekerja', 'pekerja', 0.95));
+  jantan.x = -2.35; jantan.y = 3.75; jantan.a = -0.5; const SLOT = [[0.75, 0.95], [0.15, 1.12], [-0.62, 1.05], [-0.72, -1.05], [0.1, -1.12], [0.72, -0.98]];
+  const sasaran = (o) => { for (let k = 0; k < 20; k++) { o.tx = (r() * 2 - 1) * 2.6; o.ty = CY + (r() * 2 - 1) * 1.8; if (Math.hypot(o.tx - ratu.x, o.ty - ratu.y) > 1.9 && Math.hypot(o.tx - TX, o.ty - TY) > 1.0) break; } }, TX = 1.75, TY = 0.95;
+  jalan.forEach((o, i) => { o.x = [-2.4, -2.2, -0.9, 2.4, 1.2, -1.0][i]; o.y = [1.0, 2.3, 4.0, 3.6, 4.05, 0.55][i]; o.a = r() * TAU; o.diam = r() * 2; sasaran(o); });
+  let QT = 0; const state = { yaw: 0.12, yaw0: 0.12, pitch: 0.06, dist: 11.2, user: false, sun: 0.35, depth: 0, depthT: 0 };
+  return S.finish(state, V(0, CY, 0.2), {
     tick(dt, T, st) {
       const d = st.sun * 21; /* hari ke- (lebah pekerja: telur 3 hari, larva ~6 hari, pupa ~12 hari) */
-      egg.visible = d < 3; larva.visible = d >= 3 && d < 9; pupa.visible = d >= 9; larva.scale.setScalar(0.6 + 0.4 * smooth(3, 9, d));
-      workers.children.forEach((w, i) => { const a = T * 0.4 + i * 0.7; w.position.set(Math.cos(a) * (1 + (i % 3) * 0.6), 2.2 + Math.sin(a * 1.3) * 1.4, 0.45 + (i % 2) * 0.1); w.rotation.z = a + Math.PI / 2; });
-      queen.position.x = 0.3 + Math.sin(T * 0.2) * 0.3;
+      egg.visible = d < 3; larva.visible = d >= 3 && d < 9; pupa.visible = d >= 9;
+      if (larva.visible && Math.abs(d - larvaD) > 0.02) { larvaD = d; brood.forEach(([x, y, h], i) => { const s = lerp(0.42, 1.12, smooth(3, 8.6, d + (h - 0.5) * 0.8)); larva.setMatrixAt(i, M4.compose(P4.set(x, y, -0.16 + s * 0.09), Q4.setFromAxisAngle(ZZ, h * TAU), S4.set(s, s, s))); }); larva.instanceMatrix.needsUpdate = true; }
+      /* ratu berjalan pelan di area anakan, dikelilingi pengiring yang menghadap kepadanya */
+      QT += dt; { const nx = 0.05 + 0.55 * Math.sin(QT * 0.11), ny = CY + 0.12 + 0.28 * Math.sin(QT * 0.17 + 1), vx = 0.55 * 0.11 * Math.cos(QT * 0.11), vy = 0.28 * 0.17 * Math.cos(QT * 0.17 + 1), v = Math.hypot(vx, vy); if (v > 0.012) ratu.a = belok(ratu.a, Math.atan2(vy, vx), dt * 0.5); ratu.x = nx; ratu.y = ny; ratu.st += v * dt * 40; place(ratu, T); }
+      iring.forEach((o, i) => { const [u, w] = SLOT[i], c = Math.cos(ratu.a), s = Math.sin(ratu.a), px = -0.28 + u, tx = ratu.x + c * px - s * w, ty = ratu.y + s * px + c * w; if (!o.siap) { o.x = tx; o.y = ty; o.siap = 1; o.a = Math.atan2(ratu.y - ty, ratu.x - tx); } const k = Math.min(1, dt * 1.5), mx = (tx - o.x) * k, my = (ty - o.y) * k; o.x += mx; o.y += my; o.a = belok(o.a, Math.atan2(ratu.y + s * px * 0.6 - o.y, ratu.x + c * px * 0.6 - o.x) + 0.12 * Math.sin(T * 1.3 + i * 2), dt * 3); o.st += Math.hypot(mx, my) * 26 + dt * 1.2 * Math.max(0, Math.sin(T * 0.8 + i * 1.9)); place(o, T); });
+      /* pekerja lain: merayap, berhenti memeriksa sel, lalu pindah */
+      jalan.forEach((o) => { if (o.diam > 0) { o.diam -= dt; if (o.diam <= 0) sasaran(o); } else { const dx = o.tx - o.x, dy = o.ty - o.y, e = Math.hypot(dx, dy); if (e < 0.12) o.diam = 0.8 + r() * 2.6; else { let vx = dx / e, vy = dy / e; for (const q of [ratu, penari, jantan, ...jalan]) { if (q === o) continue; const ax = o.x - q.x, ay = o.y - q.y, g = Math.hypot(ax, ay) || 1, lim = q === ratu ? 1.85 : 0.95; if (g < lim) { const f = (lim - g) / lim * (q === ratu ? 3 : 2.2); vx += ax / g * f - ay / g * f * 0.5; vy += ay / g * f + ax / g * f * 0.5; } } o.a = belok(o.a, Math.atan2(vy, vx), dt * 3.2); const sp = 0.42 * dt; o.x = clamp(o.x + Math.cos(o.a) * sp, -2.75, 2.75); o.y = clamp(o.y + Math.sin(o.a) * sp, CY - 1.95, CY + 1.95); o.st += sp * 24; o.lama = (o.lama || 0) + dt; if (o.lama > 9) { o.lama = 0; o.diam = 0.5; } } } for (const q of [...iring, penari, jantan, ratu, ...jalan]) { if (q === o) continue; const ax = o.x - q.x, ay = o.y - q.y, g = Math.hypot(ax, ay) || 0.01, lim = q === ratu ? 1.15 : 0.8; if (g < lim) { const f = (lim - g) * Math.min(1, dt * 5); o.x = clamp(o.x + ax / g * f, -2.8, 2.8); o.y = clamp(o.y + ay / g * f, CY - 2, CY + 2); } } place(o, T); });
+      /* tarian goyang: lari lurus sambil menggoyang perut, lalu memutar balik kiri dan kanan bergantian */
+      { const c = (T / 5.2) % 1, hh = c < 0.5 ? 0 : 1, q = (c * 2) % 1, sd = hh ? -1 : 1, AR = 1.15, L = 0.75; let u, w, a, g = 0; if (q < 0.5) { const f = q / 0.5; u = -L / 2 + L * f; w = 0; a = 0; g = Math.sin(T * 48) * 0.2 * Math.sin(Math.PI * f); } else { const f = (q - 0.5) / 0.5, b = f * Math.PI; u = Math.cos(b) * L / 2; w = sd * Math.sin(b) * 0.42; a = Math.atan2(sd * Math.cos(b) * 0.42, -Math.sin(b) * L / 2); }
+        penari.x = TX + Math.cos(AR) * u - Math.sin(AR) * w; penari.y = TY + Math.sin(AR) * u + Math.cos(AR) * w; penari.a = belok(penari.a, AR + a, dt * 14) ; penari.st += dt * 9; place(penari, T); penari.h.rotation.z += g; }
+      jantan.a += Math.sin(T * 0.6) * dt * 0.08; jantan.st += dt * 1.5 * Math.max(0, Math.sin(T * 0.7)); place(jantan, T);
     },
     api: { labels: { depth: null, sun: 'Hari ke-' } },
   });

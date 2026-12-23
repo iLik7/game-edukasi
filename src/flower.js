@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
 import { terrainU } from './terrain.js';
+import { createBee, createSwarm } from './bee.js';
 
 /* BUNGA SEPATU (Hibiscus rosa-sinensis) dan PENYERBUKAN.
    Adegan bedah dengan slider "Tahap": lebah datang -> serbuk sari menempel di kepala putik ->
@@ -32,16 +33,6 @@ function petalGeo(len, wid) {
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), v = y / len; pos.setZ(i, -v * v * len * 0.16 + Math.abs(x) * 0.22 - Math.sin(x * 4) * 0.03 * v); }
   p.computeVertexNormals(); return p;
 }
-/* lebah sederhana: badan bergaris, sayap bening */
-export function beeGeo() {
-  const body = [], stripes = [];
-  const e = (r, p) => new THREE.SphereGeometry(1, 12, 10).scale(...r).translate(...p);
-  body.push(e([0.16, 0.13, 0.13], [0.18, 0, 0]), e([0.12, 0.12, 0.12], [0.36, 0.02, 0]));
-  for (let i = 0; i < 4; i++) (i % 2 ? body : stripes).push(e([0.07, 0.15 - i * 0.012, 0.15 - i * 0.012], [-0.02 - i * 0.1, -0.01, 0]));
-  const wings = [1, -1].map((s) => new THREE.CircleGeometry(0.22, 12).scale(1.2, 0.6, 1).rotateX(-Math.PI / 2).translate(0.1, 0.13, s * 0.2));
-  return { yellow: mergeGeometries(body), black: mergeGeometries(stripes), wings: mergeGeometries(wings) };
-}
-
 /* ================= SEMAK KEMBANG SEPATU DI DUNIA ================= */
 export function buildHibiscusBush(scene, x, y, z) {
   const r = rng(33), g = new THREE.Group();
@@ -61,11 +52,10 @@ export function buildHibiscusBush(scene, x, y, z) {
   lm.castShadow = true; pm.castShadow = true; lm.userData.noAO = true; pm.userData.noAO = true;
   g.add(lm, sm, pm, cm);
   /* dua lebah yang berputar di sekitar semak */
-  const B = beeGeo(), bees = [];
-  const ym = new THREE.MeshStandardMaterial({ color: C(0.95, 0.72, 0.1), roughness: 0.6 }), bm = new THREE.MeshStandardMaterial({ color: C(0.08, 0.06, 0.04) }), wm = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
-  for (let i = 0; i < 2; i++) { const b = new THREE.Group(); b.add(new THREE.Mesh(B.yellow, ym), new THREE.Mesh(B.black, bm), new THREE.Mesh(B.wings, wm)); b.scale.setScalar(0.35); g.add(b); bees.push(b); }
+  const sw = createSwarm(3, 0.085); g.add(sw.group);
   g.position.set(x, y, z); scene.add(g);
-  return { group: g, update(T) { bees.forEach((b, i) => { const a = T * (0.7 + i * 0.3) + i * 3; b.position.set(Math.cos(a) * 0.9, 1.1 + Math.sin(T * 2 + i) * 0.25, Math.sin(a * 1.3) * 0.9); b.rotation.y = -a - Math.PI / 2; b.children[2].scale.y = 1 + Math.sin(T * 60) * 0.5; }); } };
+  const jalur = (T, i, o) => { const a = T * (0.55 + i * 0.17) + i * 2.1; return o.set(Math.cos(a) * (0.95 + 0.2 * Math.sin(a * 2.3)), 1.05 + Math.sin(a * 1.7 + i) * 0.35, Math.sin(a) * (0.95 + 0.2 * Math.sin(a * 2.3))); }, p = V(0, 0, 0), q = V(0, 0, 0);
+  return { group: g, update(T) { for (let i = 0; i < 3; i++) { jalur(T, i, p); jalur(T + 0.05, i, q).sub(p); sw.set(i, p.x, p.y + Math.sin(T * 7 + i) * 0.01, p.z, Math.atan2(-q.z, q.x), clamp(q.y * 4, -0.4, 0.4), T); } sw.commit(); } };
 }
 
 /* ================= ADEGAN BEDAH BUNGA ================= */
@@ -118,11 +108,9 @@ export function buildFlowerDissect(renderer) {
   for (let k = 0; k < 4; k++) { const p = stigPts[k], o = ovules[k * 2].boundingSphere || (ovules[k * 2].computeBoundingSphere(), ovules[k * 2].boundingSphere); const off = V(Math.cos(k * 1.6) * 0.045, 0, Math.sin(k * 1.6) * 0.045); const curve = new THREE.CatmullRomCurve3([p, styleTop.clone().add(V(0, -0.2, 0)).add(off), tip(2.4).add(off), tip(1.3).add(off), V(0, 1.0, 0).add(off.clone().multiplyScalar(2)), o.center.clone()]); const tg = new THREE.TubeGeometry(curve, 80, 0.018, 5); const m = new THREE.Mesh(tg, tubeM); m.userData.count = tg.index.count; tg.setDrawRange(0, 0); scene.add(m); tubes.push(m); }
 
   /* lebah penyerbuk */
-  const B = beeGeo(), bee = new THREE.Group();
-  const ym = pm({ color: C(0.95, 0.72, 0.1), roughness: 0.6 }), bm = pm({ color: C(0.08, 0.06, 0.04) }), wm = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
-  const by = add('lebah', B.yellow, ym, bee); add('lebah', B.black, bm, bee); const bw = new THREE.Mesh(B.wings, wm); bee.add(bw);
+  const lb = createBee('pekerja'), bee = lb.group; lb.meshes.forEach((m) => { m.receiveShadow = !m.userData.noAO; reg('lebah', m); });
   bee.scale.setScalar(1.3); scene.add(bee);
-  const beePath = new THREE.CatmullRomCurve3([V(4, 4.5, 2.5), V(2.2, 3.6, 2.4), V(0.9, 3.3, 0.9), tip(2.6).add(V(0.25, 0.1, 0.2)), styleTop.clone().add(V(0.15, 0.25, 0.1))]);
+  const beePath = new THREE.CatmullRomCurve3([V(2.5, 4.3, 2.3), V(1.9, 3.8, 2.2), V(0.9, 3.3, 0.9), tip(2.6).add(V(0.25, 0.1, 0.2)), styleTop.clone().add(V(0.15, 0.25, 0.1))]);
 
   /* serbuk sari: dari kepala sari ke lebah ke kepala putik */
   const dot = tex(64, (x, N) => { const g = x.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, N, N); }, false);
@@ -133,7 +121,7 @@ export function buildFlowerDissect(renderer) {
   const state = { yaw: 0.5, yaw0: 0.5, pitch: 0.35, dist: 11, user: false, sun: 0.5, depth: 0, depthT: 0 };
   for (const id in ent) for (const m of ent[id].mats) { m.userData.base = m.color.clone(); }
   const dimC = new THREE.Color(0.25, 0.28, 0.3), kk = {}; for (const id in ent) kk[id] = 0;
-  const target = V(0, 2.0, 0), tmp = V(0, 0, 0);
+  const target = V(0, 2.0, 0), tmp = V(0, 0, 0); let terbang = 1;
   return {
     scene, camera, layerMeshes, state, waterFlow: { pts: {} }, sugarFlow: { pts: {} }, labels: { depth: 'Tahap', sun: null },
     depthFor: (id) => ({ lebah: 0.25, benangsari: 0.35, putik: 0.55, bakal: 0.9, nektar: 0.25 })[id] ?? state.depthT,
@@ -153,12 +141,12 @@ export function buildFlowerDissect(renderer) {
       const bu = s < 0.4 ? smooth(0.0, 0.4, s) * 0.72 : s < 0.62 ? 0.72 + smooth(0.4, 0.62, s) * 0.28 : 1 - smooth(0.62, 0.85, s) * 1.0;
       beePath.getPoint(clamp(bu, 0, 1), tmp); bee.position.copy(tmp).add(V(Math.sin(T * 3) * 0.04, Math.sin(T * 5) * 0.04, 0));
       const look = beePath.getTangent(clamp(bu, 0.01, 0.99)); bee.rotation.y = Math.atan2(-look.z, look.x) + (s > 0.62 ? Math.PI : 0);
-      bw.scale.y = 1 + Math.sin(T * 70) * 0.6;
+      terbang += ((s < 0.36 || (s > 0.42 && s < 0.6) || s > 0.64 ? 1 : 0) - terbang) * Math.min(1, dt * 6); lb.pose(T, terbang, terbang > 0.5 ? 0 : T * 3);
       /* serbuk sari menempel di lebah lalu pindah ke kepala putik */
       const pos = pg.attributes.position, onBee = smooth(0.25, 0.4, s), onStig = smooth(0.5, 0.62, s);
       for (let i = 0; i < NP; i++) { const q = pSeed[i], st = stigPts[i % 5];
         const anther = tip(2.1 + q[0] * 0.9).add(V(Math.cos(q[1] * TAU) * 0.18, 0.06, Math.sin(q[1] * TAU) * 0.18));
-        const onB = bee.position.clone().add(V((q[2] - 0.5) * 0.35, -0.08 + q[3] * 0.1, (q[0] - 0.5) * 0.3));
+        const onB = bee.position.clone().add(V((q[2] - 0.5) * 0.7, -0.16 + q[3] * 0.12, (q[0] - 0.5) * 0.34));
         const onS = st.clone().add(V((q[2] - 0.5) * 0.1, 0.05, (q[3] - 0.5) * 0.1));
         const p = anther.lerp(onB, onBee).lerp(onS, i < NP * 0.6 ? onStig : 0); pos.setXYZ(i, p.x, p.y, p.z); }
       pos.needsUpdate = true;
@@ -171,7 +159,7 @@ export function buildFlowerDissect(renderer) {
       colM.opacity = 1 - 0.65 * smooth(0.6, 0.72, s); colM.depthWrite = colM.opacity > 0.98; petM.opacity = petalOp; petM.depthWrite = petalOp > 0.98;
       petalMesh.scale.set(1, 1 - fert * 0.35, 1); petalMesh.rotation.x = fert * 0.25;
       for (const id in ent) { const dim = selected && selected !== id ? 1 : 0; kk[id] += (dim - kk[id]) * Math.min(1, dt * 8); const glow = selected === id ? 0.14 : (hovered === id ? 0.07 : 0);
-        for (const m of ent[id].mats) { if (!m.userData.base) continue; m.color.copy(m.userData.base).lerp(dimC, kk[id] * 0.45); if (m.emissive && m !== ovuleM) m.emissive.copy(m.userData.base).multiplyScalar(glow); } }
+        for (const m of ent[id].mats) { if (!m.userData.base) continue; m.color.copy(m.userData.base).lerp(dimC, kk[id] * 0.45); if (m.emissive && m !== ovuleM && !m.userData.keepEmi) m.emissive.copy(m.userData.base).multiplyScalar(glow); } }
     },
   };
 }
