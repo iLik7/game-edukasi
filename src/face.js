@@ -23,7 +23,7 @@ function ballGeo(r) { const g = new THREE.SphereGeometry(r, 20, 14), p = g.attri
 
 /* o: {p mata kanan (z>0), r, iris, pupil:'slit'|'bar'|'oval'|'round', side (menghadap samping), lid: warna kelopak, irisK, open, noPupil, noLid} */
 export function addEyes(head, HP, o) {
-  const A = head.userData.A, sdf = A && A.sdf, r = o.r, lids = sdf && !o.noLid && !o.noPupil;
+  const A = head.userData.A, sdf = !o.raw && A && A.sdf, r = o.r, lids = sdf && !o.noLid && !o.noPupil;
   const eyeM = o.noPupil ? new THREE.MeshPhysicalMaterial({ color: srgb(o.iris), roughness: 0.2, clearcoat: 0.6, transparent: true }) : new THREE.MeshPhysicalMaterial({ map: eyeTexture(o.iris, o.pupil || 'round', o.irisK || 0.82), roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true });
   const lidM = new THREE.MeshStandardMaterial({ color: srgb(o.lid || [0.13, 0.1, 0.085]), roughness: 0.75, transparent: true, side: THREE.DoubleSide });
   const glM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true });

@@ -80,9 +80,12 @@ export function fairParts(spec, parts, skin = false) {
       deep[i] = -f > lim + 0.02 ? 1 : 0;
       if (w > 0 && m) {
         for (let it = 0; it < 2; it++) { const g = grad(), s = (q.eps - f) * w; x += g[0] * s; y += g[1] * s; z += g[2] * s; if (w < 1) break; f = field(near, m, x, y, z); }
-        const g = grad(); N.setXYZ(i, g[0], g[1], g[2]); P.setXYZ(i, x - ox, y - oy, z - oz);
+        const g = grad(); let dk = 1;
+        /* lipatan kulit (badak): titik ditekan ke dalam, normal ikut miring, dasar lipatan gelap */
+        if (skin && spec.groove) { const f0 = spec.groove.f, D = spec.groove.depth, v = f0(x, y, z); if (v > 0.004) { const h = 0.03, G0 = (f0(x + h, y, z) - v) / h, G1 = (f0(x, y + h, z) - v) / h, G2 = (f0(x, y, z + h) - v) / h, nx = g[0], ny = g[1], nz = g[2]; x -= nx * D * v; y -= ny * D * v; z -= nz * D * v; const a = nx + D * G0, b = ny + D * G1, c = nz + D * G2, l = Math.hypot(a, b, c) || 1; g[0] = a / l; g[1] = b / l; g[2] = c / l; dk = 1 - 0.6 * v; } }
+        N.setXYZ(i, g[0], g[1], g[2]); P.setXYZ(i, x - ox, y - oy, z - oz);
         let ao = 0; for (const h of [0.35, 0.8]) { const H = h * R * 0.55; ao += clamp(field(near, m, x + g[0] * H, y + g[1] * H, z + g[2] * H) / H, 0, 1); }
-        ao = 0.42 + 0.58 * smooth(0.1, 1.75, ao); ao *= 0.9 + 0.1 * smooth(-0.9, 0.3, g[1]);
+        ao = 0.42 + 0.58 * smooth(0.1, 1.75, ao); ao *= (0.9 + 0.1 * smooth(-0.9, 0.3, g[1])) * dk;
         col[i * 3] = ao; col[i * 3 + 1] = ao * (0.985 + 0.015 * ao); col[i * 3 + 2] = ao * (0.97 + 0.03 * ao);
       } else { col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = f > 0.03 ? 1 : 0.45; }
     }

@@ -76,7 +76,7 @@ export function dotTex() {
 }
 
 /* rakit bagian (kulit/otot) menjadi grup berengsel; mats boleh satu material atau {body, head, tail, legs} */
-function assemble(spec, parts, mats, layer, done) {
+export function assemble(spec, parts, mats, layer, done) {
   /* sambungan tubuh dihaluskan; hasilnya dipakai ulang oleh hewan lain dari spesies yang sama */
   if (!done) fairParts(spec, parts, layer === 'kulit');
   for (const m of mats.isMaterial ? [mats] : Object.values(mats)) m.vertexColors = true;
@@ -102,6 +102,7 @@ function tinted(spec) {
   return m.isMaterial ? f(m) : Object.fromEntries(Object.entries(m).map(([k, v]) => [k, f(v)]));
 }
 export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = null) {
+  if (spec.buildWorld) return spec.buildWorld(scene, env, spec, home, seed);
   const { heightAt, WATER } = env, S = spec.worldScale, G = -spec.groundY;
   let Q = PARTS.get(spec); const fresh = !Q; if (fresh) PARTS.set(spec, Q = { parts: spec.bodyParts(1), mats: tinted(spec) });
   const A = assemble(spec, Q.parts, Q.mats, 'kulit', !fresh);
@@ -111,12 +112,12 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
   if (!A.wings.length && Q.far === undefined) Q.far = farMesh(A.root, spec.worldScale > 0.12 ? 900 : 450);
   const far = Q.far ? new THREE.Mesh(Q.far.geometry, Q.far.material) : null;
   /* hewan berkaki empat: engsel sederhana diganti rangka gerak; burung: sayap dua ruas */
-  const W0 = spec.walk, rigged = rigMode(spec), tongue = A.head.userData.tongue; let K = null, R = null;
+  const W0 = spec.walk, rigged = rigMode(spec), tongue = A.head.userData.tongue, anim = A.head.userData.anim; let K = null, R = null;
   if (rigged) { R = Q.rig || (Q.rig = computeRig(spec, Q.parts)); K = makeSkeleton(R, A.root); rigify(A, R, K, true, Q.geos || (Q.geos = [])); }
   const wrist = W0.perch && A.wings.length ? A.wings.map(rigWing) : null;
   A.root.scale.setScalar(S);
   /* di dunia hanya badan yang membuat bayangan (hewan sangat kecil: tanpa bayangan) supaya draw call hemat */
-  A.root.traverse((o) => { if (o.isMesh || o.isLineSegments) o.castShadow = S >= 0.05 && (rigged ? !!o.isSkinnedMesh : o === A.meshes[0]); });
+  A.root.traverse((o) => { if (o.isMesh || o.isLineSegments) o.castShadow = S >= 0.05 && (rigged ? !!o.isSkinnedMesh || !!o.userData.shadow : o === A.meshes[0]); });
   const wrap = new THREE.Group(); wrap.add(A.root); scene.add(wrap);
   if (far) { far.scale.setScalar(S); far.visible = false; wrap.add(far); }
   const tiny = []; A.root.traverse((o) => { if (o.userData.tiny) tiny.push(o); });
@@ -241,6 +242,7 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
         if (tongue) { flickT -= dt; if (flickT <= 0) { flickT = 1.5 + r() * 4; flick = 1; } flick = Math.max(0, flick - dt * 1.4); tongue.position.x = -0.95 * (1 - Math.sin(Math.PI * flick)); tongue.rotation.z = Math.sin(flick * 22) * 0.02; }
       } else poseRig(R, K, G0, { speed, S, dt, T: T + seed, turn, graze: graze, crouch: cr, look: ly, lookP: lp, foot: near ? (i, x, z) => clamp((heightAt(an.x + c0 * x * S + s0 * z * S, an.z - s0 * x * S + c0 * z * S) - an.y) / S - x * tp, -0.35, 0.35) : null });
     }
+    if (anim && !(far && far.visible)) anim(T + seed, { amp, dp });
     hit.position.set(an.x, an.y + spec.hitY + (W.fly ? lift : 0), an.z);
   };
   return an;
@@ -273,7 +275,7 @@ export function buildAnimalDissect(renderer, spec) {
   const PD = spec.bodyParts(1), skinA = assemble(spec, PD, spec.skinMats(), 'kulit'); const extraMats = spec.face ? spec.face(skinA, spec.pivots.head) : [];
   skinA.root.traverse((o) => { if (o.isMesh && o.material.vertexColors) white(o.geometry); });
   skinA.wings.forEach((g) => { g.rotation.x = -g.userData.side * (spec.wingRest ?? 0.3); });
-  const lidL = []; let bl = 2, hcD = 0; skinA.root.traverse((o) => { if (o.userData.lid !== undefined) lidL.push(o); });
+  const animD = skinA.head.userData.anim; const lidL = []; let bl = 2, hcD = 0; skinA.root.traverse((o) => { if (o.userData.lid !== undefined) lidL.push(o); });
   const rigged = rigMode(spec), R = rigged ? computeRig(spec, { ...PD }) : null, KR = rigged ? makeSkeleton(R, rig) : null, GT = newGait();
   if (rigged) rigify(skinA, R, KR, false);
   rig.add(skinA.root); skinA.meshes.forEach((m) => reg('kulit', m));
@@ -346,6 +348,7 @@ export function buildAnimalDissect(renderer, spec) {
         const m = KR.bones[R.mid], p0 = KR.rest[R.mid]; orgG.rotation.z = m.rotation.z; orgG.position.set(p0.x - p0.x * Math.cos(m.rotation.z) + p0.y * Math.sin(m.rotation.z), m.position.y - p0.x * Math.sin(m.rotation.z) - p0.y * Math.cos(m.rotation.z), 0);
         const sh = (rigged === 'hop' ? hopMove(hcD) * a * 3 * S : rigged === 'sprawl' ? sp * 0.5 : sp) * dtm / S / ((spec.pedR || 5.6) * 2) * 2.4; dt.offset.y -= sh; dn.offset.y -= sh;
       }
+      if (animD) animD(T, { amp: 0, dp: 5, still: true });
       const pulse = Math.pow(Math.max(0, Math.sin(hb)), 6), pulse2 = Math.pow(Math.max(0, Math.sin(hb * 2 - 1.1)), 8) * 0.5;
       if (O.heart) O.heart.scale.setScalar(1 + 0.13 * pulse + 0.05 * pulse2);
       const inh = 0.5 + 0.5 * Math.sin(br); (O.lungs || []).forEach((l) => l.scale.set(1 + 0.05 * inh, 1 + 0.09 * inh, 1 + 0.07 * inh));
