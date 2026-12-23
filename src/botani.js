@@ -102,3 +102,17 @@ export function selCincin(x, cx, cy, r0, r1, nr, na, isi, garis, lw = 1.5, r = M
 export const rona = (r, g, b, v, q) => { const k = 1 + (q() - 0.5) * v; return 'rgb(' + [r, g, b].map((c) => Math.round(clamp(c * k, 0, 255))).join(',') + ')'; };
 /* bidang datar bundar/cincin dengan uv yang cocok untuk satu kanvas irisan (jari-jari kanvas = R) */
 export function bidang(r0, r1, R, z = 0, seg = 64) { const g = r0 > 0 ? new THREE.RingGeometry(r0, r1, seg, 1) : new THREE.CircleGeometry(r1, seg), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, 0.5 + p.getX(i) / R / 2, 0.5 + p.getY(i) / R / 2); return ni(g.translate(0, 0, z)); }
+
+/* mesh berinstansi: list = [[posisi, [ex, ey, ez, urutan?], skala | [sx, sy, sz], warna?]] */
+const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), S4 = V(1, 1, 1), E4 = new THREE.Euler();
+export function banyak(geo, m, list) { const im = new THREE.InstancedMesh(geo, m, list.length); list.forEach(([p, e, s, c], i) => { im.setMatrixAt(i, M4.compose(V(...p), Q4.setFromEuler(E4.set(e[0], e[1], e[2], e[3] || 'XYZ')), Array.isArray(s) ? S4.set(...s) : S4.setScalar(s))); if (c) im.setColorAt(i, c); }); return im; }
+/* benda putar dari profil [[jari, tinggi]]; sudut diukur dari +z ke +x. tutup = profil tertutup, jadi bidang potongnya ikut diisi */
+export function putar(P, f0, fl, seg, col, colPotong, tutup = false) {
+  const L = tutup ? [...P, P[0]] : P, g = [warna(new THREE.LatheGeometry(L.map(([a, b]) => new THREE.Vector2(a, b)), seg, f0, fl), col)];
+  if (tutup && fl < TAU - 0.01) for (const f of [f0, f0 + fl]) g.push(warna(new THREE.ShapeGeometry(new THREE.Shape(P.map(([a, b]) => new THREE.Vector2(a, b)))).rotateY(f - Math.PI / 2), colPotong));
+  return mg(g);
+}
+/* serasah: daun kering berserakan di lantai */
+export function seresah(n, R, y, r, ok = () => true) { const a = []; for (let i = 0; i < n; i++) { const q = r() * TAU, d = Math.sqrt(r()) * R, x = Math.cos(q) * d, z = Math.sin(q) * d; if (!ok(x, z)) continue; const c = [C(0.42, 0.28, 0.15), C(0.55, 0.38, 0.2), C(0.34, 0.22, 0.13), C(0.6, 0.46, 0.24), C(0.4, 0.36, 0.18)][r() * 5 | 0]; a.push(helai({ L: 0.2 + r() * 0.24, W: 0.055 + r() * 0.05, a0: 1.25 + r() * 0.3, a1: 1.5 + r() * 0.5, lipat: 0.25, cekung: 0.2, nu: 4, nv: 5, bentuk: BENTUK.lonjong, col: (u, v) => campur(c, C(0.72, 0.56, 0.34), Math.pow(1 - Math.abs(u), 6) * 0.6) }).rotateY(r() * TAU).translate(x, y + 0.02 + r() * 0.03, z)); } return mg(a); }
+/* semut: tiga ruas, enam kaki, sepasang antena; menghadap +x */
+export function semut() { const h = C(0.2, 0.09, 0.05), t = C(0.32, 0.14, 0.07); return mg([bola([0.09, 0.062, 0.064], [-0.13, 0.01, 0], 14, h), bola([0.028, 0.03, 0.026], [-0.035, 0.005, 0], 8, t), bola([0.06, 0.038, 0.034], [0.03, 0.005, 0], 12, t), bola([0.048, 0.042, 0.048], [0.115, 0.01, 0], 12, h), ...[1, -1].flatMap((s) => [...[[0.055, 0.12, 0.1], [0.03, 0.02, 0.13], [0.005, -0.1, 0.12]].map(([x, dx, dz]) => pipa([[x, 0, s * 0.02], [x + dx * 0.5, 0.045, s * dz * 0.75], [x + dx, -0.06, s * (dz + 0.03)]], [0.009, 0.004], 7, 5, h)), pipa([[0.15, 0.03, s * 0.015], [0.2, 0.075, s * 0.05], [0.27, 0.05, s * 0.07]], [0.006, 0.004], 6, 4, h), bola([0.01, 0.012, 0.008], [0.13, 0.03, s * 0.036], 6, C(0.02, 0.02, 0.02))])]); }

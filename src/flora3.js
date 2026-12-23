@@ -1,13 +1,11 @@
 import * as THREE from 'three';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
 import { stage } from './geo.js';
-import { C, V, mg, warna, mat, fisik, campur, acak3, bola, pipa, tubuh, helai, helaiTebal, cakram, tulang, BENTUK, urat, kanvas, matKulit, matTanah, blok, rumput, kerikil, selCincin, rona, bidang } from './botani.js';
+import { C, V, mg, warna, mat, fisik, campur, acak3, bola, pipa, tubuh, helai, helaiTebal, cakram, tulang, BENTUK, urat, kanvas, matKulit, matTanah, blok, rumput, kerikil, selCincin, rona, bidang, banyak } from './botani.js';
 
 /* LAYAR BEDAH TUMBUHAN (versi rinci): anggrek bulan, kopi, pisang, seroja, lamun, lidah buaya, lumut.
    Bentuk dari perkakas botani.js; id lapisan mengikuti data di src/objects. */
 const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), S4 = V(1, 1, 1), E4 = new THREE.Euler(), CC = new THREE.Color();
-/* mesh berinstansi: list = [[posisi, euler, skala, warna?]] */
-function banyak(geo, m, list) { const im = new THREE.InstancedMesh(geo, m, list.length); list.forEach(([p, e, s, c], i) => { im.setMatrixAt(i, M4.compose(V(...p), Q4.setFromEuler(E4.set(...e)), Array.isArray(s) ? S4.set(...s) : S4.setScalar(s))); if (c) im.setColorAt(i, c); }); return im; }
 const garisX = (x, w, c, f) => { x.lineWidth = w; x.strokeStyle = c; x.beginPath(); f(); x.stroke(); };
 
 /* ================= ANGGREK BULAN (Phalaenopsis amabilis) ================= */

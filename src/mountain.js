@@ -61,61 +61,6 @@ export function buildMountainDecor(scene, heightAt, spots) {
   return { update(P) { G.visible = Math.hypot(P.x - spots.cemara[0], P.z - spots.cemara[1]) < 260; } };
 }
 
-/* ================= BEDAH: EDELWEIS ================= */
-export function buildEdelweissDissect(renderer) {
-  const S = stage(renderer, ['#4a5a6a', '#0e141a'], 3.2), r = rng(91);
-  const e = edelweissGeo(r, 4, true);
-  const leafM = new THREE.MeshStandardMaterial({ color: C(0.62, 0.68, 0.6), roughness: 0.95, side: THREE.DoubleSide });
-  S.add('daun', new THREE.Mesh(e.leaves, leafM)); S.add('daun', new THREE.Mesh(e.stems, new THREE.MeshStandardMaterial({ color: C(0.6, 0.65, 0.55) })));
-  S.add('braktea', new THREE.Mesh(e.bracts, new THREE.MeshStandardMaterial({ color: C(0.96, 0.96, 0.92), roughness: 0.85, side: THREE.DoubleSide })));
-  S.add('bonggol', new THREE.Mesh(e.discs, new THREE.MeshStandardMaterial({ color: C(0.95, 0.78, 0.3), roughness: 0.6 })));
-  /* tanah vulkanik berpasir dengan akar */
-  const roots = []; for (let k = 0; k < 20; k++) { const a = r() * TAU, d = 0.4 + r() * 0.9; roots.push(tubeG([[0, 0, 0], [Math.cos(a) * d * 0.5, -0.3, Math.sin(a) * d * 0.5], [Math.cos(a) * d, -0.7 - r() * 0.4, Math.sin(a) * d]], 0.015, 6, 3)); }
-  S.add('akar', new THREE.Mesh(mg(roots), new THREE.MeshStandardMaterial({ color: C(0.7, 0.6, 0.45) })));
-  /* potongan permukaan daun diperbesar: helai rambut (trikoma) yang rapat */
-  const mag = new THREE.Group(); mag.position.set(3.4, 1.6, 0); S.scene.add(mag);
-  mag.add(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 1.2), new THREE.MeshStandardMaterial({ color: C(0.35, 0.55, 0.3) })));
-  const hair = []; for (let i = 0; i < 260; i++) { const x = (r() - 0.5) * 1.5, z = (r() - 0.5) * 1.1, a = r() * TAU; hair.push(tubeG([[x, 0.06, z], [x + Math.cos(a) * 0.1, 0.25, z + Math.sin(a) * 0.1], [x + Math.cos(a) * 0.3, 0.32 + r() * 0.1, z + Math.sin(a) * 0.3]], 0.008, 6, 3)); }
-  S.add('rambut', new THREE.Mesh(mg(hair), new THREE.MeshStandardMaterial({ color: C(0.97, 0.97, 0.97), roughness: 0.6 })), mag);
-  mag.add(new THREE.Mesh(new THREE.RingGeometry(1.15, 1.22, 48).rotateX(-Math.PI / 2).translate(0, 0.07, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 1.8, 0.8) })));
-  /* sinar UV dipantulkan dan udara hangat terperangkap */
-  S.mkFlow([[[2.8, 3.4, -0.4], [3.2, 2.0, -0.2], [3.5, 3.4, 0.2]], [[3.6, 3.4, -0.3], [3.9, 2.0, 0], [4.2, 3.3, 0.3]]], new THREE.Color(1.8, 1.2, 2.6), 40, 0.06, { amt: (st) => smooth(0.3, 0.6, st.sun), spd: 0.3, jit: 0.02 });
-  const state = { yaw: 0.25, yaw0: 0.25, pitch: 0.3, dist: 8, user: false, sun: 0, depth: 0, depthT: 0, z: 0 };
-  const tgt = V(0.8, 1.4, 0);
-  return S.finish(state, tgt, {
-    tick(dt, T, st) { st.z += (st.sun - st.z) * Math.min(1, dt * 2.5); const k = smooth(0, 1, st.z); tgt.set(lerp(0.8, 3.4, k), lerp(1.4, 1.75, k), 0); if (!st.user || st.z > 0.05) st.dist = lerp(8, 2.6, k); },
-    api: { labels: { depth: null, sun: 'Perbesaran' } },
-  });
-}
-
-/* ================= BEDAH: CEMARA GUNUNG ================= */
-export function buildCasuarinaDissect(renderer) {
-  const S = stage(renderer, ['#3a4a3a', '#0c120c'], 0), r = rng(93);
-  const soil = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 4).translate(0, -1, 0), new THREE.MeshStandardMaterial({ color: C(0.32, 0.27, 0.22), roughness: 1 })); S.add('tanah', soil);
-  const t = casuarinaGeo(r, 6);
-  S.add('batang', new THREE.Mesh(t.trunk, new THREE.MeshStandardMaterial({ color: C(0.35, 0.28, 0.22), roughness: 0.9 })));
-  S.add('ranting', new THREE.Mesh(t.twigs, new THREE.MeshStandardMaterial({ color: C(0.22, 0.38, 0.2), roughness: 0.7 })));
-  S.add('buah', new THREE.Mesh(t.cones, new THREE.MeshStandardMaterial({ color: C(0.45, 0.32, 0.2), roughness: 0.8 })));
-  /* akar di sisi potongan tanah, dengan bintil akar berisi bakteri Frankia */
-  const roots = [], nod = []; for (let k = 0; k < 10; k++) { const a = Math.PI * 0.1 + k / 10 * Math.PI * 0.8, d = 1.2 + r() * 1.2; const end = [Math.cos(a) * d, -0.5 - r() * 1.1, 1.98]; roots.push(tubeG([[0, 0, 0.2], [end[0] * 0.5, -0.3, 1.4], end], 0.04, 10, 5)); nod.push(ellG([0.1, 0.08, 0.06], [end[0] * 0.8, end[1] * 0.85, 1.99], 8)); }
-  S.add('akar', new THREE.Mesh(mg(roots), new THREE.MeshStandardMaterial({ color: C(0.65, 0.55, 0.4) })));
-  S.add('bintil', new THREE.Mesh(mg(nod), new THREE.MeshStandardMaterial({ color: C(0.85, 0.55, 0.35), emissive: C(0.2, 0.08, 0.02) })));
-  /* perbesaran ranting: ruas-ruas hijau dengan daun sisik kecil di setiap buku */
-  const mag = new THREE.Group(); mag.position.set(3.6, 3.2, 0.5); S.scene.add(mag); const seg = [], sc = [];
-  for (let k = 0; k < 6; k++) { seg.push(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 8).translate(0, k * 0.45, 0)); for (let q = 0; q < 8; q++) sc.push(new THREE.ConeGeometry(0.02, 0.09, 3).translate(0, 0.045, 0).rotateZ(0.5).rotateY(q / 8 * TAU).translate(0, k * 0.45 + 0.21, 0).translate(Math.cos(q / 8 * TAU) * 0.06, 0, Math.sin(q / 8 * TAU) * 0.06)); }
-  S.add('ranting', new THREE.Mesh(mg(seg), new THREE.MeshStandardMaterial({ color: C(0.3, 0.5, 0.25) })), mag); S.add('sisik', new THREE.Mesh(mg(sc), new THREE.MeshStandardMaterial({ color: C(0.5, 0.4, 0.25) })), mag);
-  mag.rotation.z = -0.3;
-  /* nitrogen dari udara tanah masuk ke bintil (titik biru) */
-  S.mkFlow(nod.map((g) => { g.computeBoundingSphere(); const c = g.boundingSphere.center; return [[c.x + 0.6, c.y + 0.4, 2.05], [c.x + 0.2, c.y + 0.1, 2.05], [c.x, c.y, 2.05]]; }), new THREE.Color(0.6, 1.4, 2.4), 50, 0.05, { amt: () => 1, spd: 0.2, jit: 0.03 });
-  const state = { yaw: 0.35, yaw0: 0.35, pitch: 0.18, dist: 13, user: false, sun: 0, depth: 0, depthT: 0, z: 0 };
-  const tgt = V(0, 2.2, 0);
-  return S.finish(state, tgt, {
-    tick(dt, T, st) { st.z += (st.sun - st.z) * Math.min(1, dt * 2.5); const a = smooth(0, 0.5, st.z), b = smooth(0.5, 1, st.z);
-      tgt.set(lerp(lerp(0, 3.6, a), 1.0, b), lerp(lerp(2.2, 3.9, a), -0.9, b), lerp(lerp(0, 0.5, a), 2.0, b)); st.dist = lerp(lerp(13, 6, a), 4.2, b); if (b > 0.5) st.yaw = lerp(st.yaw, 0.05, 0.05); },
-    api: { labels: { depth: null, sun: 'Perbesaran' } },
-  });
-}
-
 /* ================= BEDAH: ZONA IKLIM (SUHU VS KETINGGIAN) ================= */
 export const JUNGHUHN = [[0, 700, 'panas', '#a8d060'], [700, 1500, 'sedang', '#5fa84a'], [1500, 2500, 'sejuk', '#2e6a48'], [2500, 4000, 'dingin', '#8c7e66'], [4000, 5000, 'salju', '#eef3f8']];
 export function buildClimateDissect(renderer) {

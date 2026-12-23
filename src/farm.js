@@ -101,57 +101,6 @@ export function buildFarm(scene, heightAt, spots) {
   return { update(P, T) { for (const q of rice) { const e = Math.hypot(P.x - q.p.cx, P.z - q.p.cz); q.im.count = Math.ceil(q.n * (e < 30 ? 1 : e < 60 ? 0.6 : 0.35)); } const [hx, hz] = spots.lebah; const dekat = Math.hypot(P.x - hx, P.z - hz) < 45, dT = clamp(T - (bees.T ?? T), 0, 0.1); bees.T = T; if (dekat) bees.forEach((f) => f(dT, T)); G.visible = Math.hypot(P.x - spots.center[0], P.z - spots.center[1]) < 260; } };
 }
 
-/* ================= BEDAH: TANAMAN PADI ================= */
-export function buildRiceDissect(renderer) {
-  const S = stage(renderer, ['#4a5a30', '#141a0c'], 0), r = rng(21);
-  /* petak sawah: lumpur terpotong + air dangkal */
-  const W = 6, D = 4;
-  S.add('lumpur', new THREE.Mesh(new THREE.BoxGeometry(W, 1.6, D).translate(0, -0.8, 0), new THREE.MeshStandardMaterial({ color: C(0.32, 0.25, 0.18), roughness: 0.95 })));
-  const water = new THREE.Mesh(new THREE.BoxGeometry(W, 0.25, D).translate(0, 0.125, 0), new THREE.MeshPhysicalMaterial({ color: C(0.45, 0.6, 0.58), transparent: true, opacity: 0.45, roughness: 0.05, depthWrite: false })); water.userData.noAO = true; S.scene.add(water);
-  /* satu rumpun padi besar di tengah */
-  const plant = new THREE.Group(); S.scene.add(plant);
-  const leafM = new THREE.MeshStandardMaterial({ color: C(0.35, 0.62, 0.22), roughness: 0.5, side: THREE.DoubleSide });
-  const stemM = new THREE.MeshPhysicalMaterial({ color: C(0.55, 0.72, 0.35), roughness: 0.5, transparent: true, opacity: 0.85 });
-  const grainM = new THREE.MeshStandardMaterial({ color: C(0.5, 0.65, 0.3), roughness: 0.6 });
-  const stems = [], leaves = [], heads = [], tillers = 7;
-  for (let t = 0; t < tillers; t++) {
-    const a = t / tillers * TAU, lean = t === 0 ? 0 : 0.12, H = 3.2 - (t ? 0.3 : 0), tip = V(Math.cos(a) * lean * H, H, Math.sin(a) * lean * H);
-    const pts = []; for (let k = 0; k <= 5; k++) pts.push(tip.clone().multiplyScalar(k / 5));
-    stems.push(tubeG(pts.map((p) => p.toArray()), 0.06, 12, 8)); for (let k = 1; k <= 4; k++) { const p = tip.clone().multiplyScalar(k / 5.2); stems.push(ellG([0.075, 0.04, 0.075], p.toArray(), 8)); }
-    for (let k = 0; k < 3; k++) { const p = tip.clone().multiplyScalar(0.3 + k * 0.2), b = a + (k - 1) * 0.9 + r(), L = 1.8 - k * 0.2; const sh = new THREE.Shape(); sh.moveTo(-0.07, 0); sh.quadraticCurveTo(-0.06, L * 0.6, 0, L); sh.quadraticCurveTo(0.06, L * 0.6, 0.07, 0); const lg = new THREE.ShapeGeometry(sh, 8); const lp = lg.attributes.position; for (let i = 0; i < lp.count; i++) { const y = lp.getY(i); lp.setZ(i, -Math.pow(y / L, 2) * L * 0.55); } lg.computeVertexNormals(); lg.rotateX(-0.35).rotateY(b).translate(p.x, p.y, p.z); leaves.push(lg); }
-    /* malai: tangkai bercabang dengan gabah */
-    const hd = []; for (let k = 0; k < 6; k++) { const bb = a + k, top = tip.clone().add(V(Math.cos(bb) * 0.15, 0.2, Math.sin(bb) * 0.15)), end = tip.clone().add(V(Math.cos(bb) * 0.55, -0.45, Math.sin(bb) * 0.55)); hd.push(tubeG([tip.toArray(), top.toArray(), end.toArray()], 0.012, 8, 3)); for (let q = 0; q < 7; q++) { const u = 0.3 + q * 0.1, p = new THREE.CatmullRomCurve3([tip, top, end]).getPoint(u); hd.push(ellG([0.035, 0.07, 0.035], [p.x, p.y - 0.03, p.z], 6)); } }
-    heads.push(mergeGeometries(hd.map((x) => x.index ? x.toNonIndexed() : x)));
-  }
-  S.add('batang', new THREE.Mesh(mergeGeometries(stems.map((x) => x.index ? x.toNonIndexed() : x)), stemM), plant);
-  S.add('daun', new THREE.Mesh(mergeGeometries(leaves), leafM), plant);
-  const headMesh = S.add('malai', new THREE.Mesh(mergeGeometries(heads), grainM), plant);
-  /* aerenkim: saluran udara (titik putih) dari daun ke akar */
-  const roots = []; for (let k = 0; k < 40; k++) { const a = r() * TAU, d = 0.3 + r() * 0.9, dp = 0.5 + r() * 0.9; roots.push(tubeG([[0, 0, 0], [Math.cos(a) * d * 0.4, -dp * 0.4, Math.sin(a) * d * 0.4], [Math.cos(a) * d, -dp, Math.sin(a) * d]], 0.015, 6, 3)); }
-  S.add('akar', new THREE.Mesh(mergeGeometries(roots), new THREE.MeshStandardMaterial({ color: C(0.9, 0.85, 0.7), roughness: 0.7 })), plant);
-  S.mkFlow([[[0.3, 2.4, 0.2], [0.05, 1.6, 0], [0.03, 0.2, 0], [0.4, -0.5, 0.2], [0.8, -1.0, 0.3]], [[-0.3, 2.2, -0.2], [0, 1.4, 0], [0, 0.1, 0], [-0.5, -0.6, -0.2], [-0.9, -1.1, -0.3]]], new THREE.Color(1.8, 2.2, 2.6), 50, 0.06, { amt: (st) => st.flood, spd: 0.25, jit: 0.03 });
-  /* gabah dibelah: sekam, bekatul (kulit ari), beras (endosperma), lembaga */
-  const grain = new THREE.Group(); grain.position.set(2.3, 2.0, 1.2); S.scene.add(grain);
-  S.add('gabah', new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 14, 0, Math.PI * 1.4).scale(0.6, 1.2, 0.6), new THREE.MeshStandardMaterial({ color: C(0.82, 0.66, 0.32), roughness: 0.8, side: THREE.DoubleSide })), grain);
-  S.add('gabah', new THREE.Mesh(ellG([0.17, 0.33, 0.17], [0, 0, 0], 16), new THREE.MeshStandardMaterial({ color: C(0.7, 0.5, 0.35), roughness: 0.6 })), grain);
-  S.add('gabah', new THREE.Mesh(ellG([0.15, 0.31, 0.15], [0, 0, 0.02], 16), new THREE.MeshStandardMaterial({ color: C(0.97, 0.96, 0.92), roughness: 0.4 })), grain);
-  S.add('gabah', new THREE.Mesh(ellG([0.05, 0.06, 0.05], [0.0, -0.27, 0.11], 8), new THREE.MeshStandardMaterial({ color: C(0.95, 0.85, 0.45) })), grain);
-  const state = { yaw: 0.4, yaw0: 0.4, pitch: 0.18, dist: 11, user: false, sun: 0.5, depth: 0, depthT: 0, flood: 1 };
-  return S.finish(state, V(0.4, 1.5, 0), {
-    tick(dt, T, st) {
-      const s = st.sun; /* umur tanaman: 0 semai -> 1 panen */
-      const g = smooth(0, 0.45, s); plant.scale.set(0.3 + 0.7 * g, 0.25 + 0.75 * g, 0.3 + 0.7 * g);
-      plant.children.forEach((m) => { if (m.userData.layer === 'batang') m.scale.setScalar(1); });
-      const head = smooth(0.5, 0.65, s); headMesh.visible = head > 0.02; headMesh.scale.setScalar(Math.max(0.01, head));
-      const ripe = smooth(0.7, 0.95, s); if (leafM.userData.base) { leafM.userData.base.copy(C(0.35, 0.62, 0.22)).lerp(C(0.75, 0.66, 0.3), ripe * 0.8); grainM.userData.base.copy(C(0.5, 0.65, 0.3)).lerp(C(0.88, 0.72, 0.3), ripe); stemM.userData.base.copy(C(0.55, 0.72, 0.35)).lerp(C(0.85, 0.75, 0.4), ripe); }
-      headMesh.rotation.x = ripe * 0.15; /* malai merunduk saat bulir terisi */
-      st.flood += ((s < 0.82 ? 1 : 0) - st.flood) * Math.min(1, dt * 2); water.scale.y = Math.max(0.01, st.flood); water.position.y = 0; water.visible = st.flood > 0.02;
-      grain.rotation.y = T * 0.4; grain.visible = s > 0.75;
-    },
-    api: { labels: { depth: null, sun: 'Umur tanaman' } },
-  });
-}
-
 /* ================= BEDAH: SARANG LEBAH MADU ================= */
 export function buildHiveDissect(renderer) {
   const S = stage(renderer, ['#7a5a26', '#241707'], 0), r = rng(31); S.scene.environmentIntensity = 0.42;
