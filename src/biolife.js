@@ -263,7 +263,7 @@ export function buildJungleLife(scene, H, o) {
   /* kabut rendah yang melayang */
   const mist = []; { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
     const t = new THREE.CanvasTexture(c), mmat = new THREE.SpriteMaterial({ map: t, transparent: true, opacity: 0.16, depthWrite: false, color: 0xe8f0ea });
-    for (const [x0, z0] of put(18, 95, 0, (x, z) => [x, z])) { const s = new THREE.Sprite(mmat); s.scale.set(22, 6, 1); s.position.set(x0, H(x0, z0) + 2.5, z0); s.userData = { x0, z0, ph: r() * TAU }; s.renderOrder = 2; G.add(s); mist.push(s); } }
+    for (const [x0, z0] of put(18, 95, 0, (x, z) => [x, z])) { const s = new THREE.Sprite(mmat.clone()); s.scale.set(22, 6, 1); s.position.set(x0, H(x0, z0) + 2.5, z0); s.userData = { x0, z0, ph: r() * TAU }; s.renderOrder = 2; G.add(s); mist.push(s); } }
   /* kunang-kunang saat malam */
   const N = 160, fp = new Float32Array(N * 3), fb = []; for (let i = 0; i < N; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 70, x = o.center[0] + Math.cos(a) * d, z = o.center[1] + Math.sin(a) * d; fb.push([x, H(x, z) + 0.5 + r() * 2.5, z, r() * TAU]); }
   const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(fp, 3));
@@ -272,7 +272,7 @@ export function buildJungleLife(scene, H, o) {
   const fk = flock(G, { x: o.center[0], z: o.center[1], R: 60, h: H(o.center[0], o.center[1]) + 38, hv: 8, n: 8, color: C(0.08, 0.08, 0.1), size: 0.5, sp: 0.2, flap: 8, seed: 5 });
   const bw = lizards(G, H, { pts: put(4, 80, 2, (x, z) => [x, z]), color: C(0.24, 0.26, 0.2), s: 4.5, speed: 1.6, R: 10, seed: 9 });
   return { obs, update(P, T, dt, night) { const show = Math.hypot(P.x - o.center[0], P.z - o.center[1]) < 240; G.visible = show; if (!show) return;
-    for (const s of mist) { const u = s.userData; s.position.x = u.x0 + Math.sin(T * 0.05 + u.ph) * 6; s.position.z = u.z0 + Math.cos(T * 0.04 + u.ph) * 6; }
+    for (const s of mist) { const u = s.userData; s.position.x = u.x0 + Math.sin(T * 0.05 + u.ph) * 6; s.position.z = u.z0 + Math.cos(T * 0.04 + u.ph) * 6; const k = smooth(14, 34, Math.hypot(P.x - s.position.x, P.z - s.position.z)); s.visible = k > 0.01; s.material.opacity = 0.16 * k; }   /* memudar di dekat pemain: lembar kabut tidak boleh tampak memotong badan hewan */
     flies.material.opacity = night * 0.95; if (night > 0.01) { for (let i = 0; i < N; i++) { const b = fb[i]; fp[i * 3] = b[0] + Math.sin(T * 0.4 + b[3]) * 1.2; fp[i * 3 + 1] = b[1] + Math.sin(T * 0.7 + b[3] * 2) * 0.4 + (Math.sin(T * 6 + b[3] * 9) > 0.6 ? 0 : -50); fp[i * 3 + 2] = b[2] + Math.cos(T * 0.35 + b[3]) * 1.2; } fg.attributes.position.needsUpdate = true; }
     fk.update(T, true); bw.update(T, dt, true); } };
 }

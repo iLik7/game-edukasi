@@ -132,13 +132,15 @@ const spec = {
     const rebuild = () => { for (let i = 0; i <= NL; i++) { const t = i / NL, d = (1 - t) * L, k = d / ds, a = Math.min(nT - 2, Math.floor(k)), f = Math.min(1, k - a), p = trail[a], q = trail[a + 1], x = lerp(p[0], q[0], f), z = lerp(p[1], q[1], f), c = C0[i]; c[0] = x; c[2] = z; c[1] = heightAt(x, z) + rr(t) * 0.8 + lift * smooth(0.86, 1, t); } fillPipe(bg, NL, NR0, C0, rr); };
     an.update = (dt, T, P) => {
       if (dt <= 0) return; const dp = Math.hypot(P.x - an.x, P.z - an.z); timer -= dt;
-      if (!go && timer <= 0) { for (let k = 0; k < 12; k++) { const a = r() * TAU, R = 2 + r() * sp.walk.radius, x = home.x + Math.cos(a) * R, z = home.z + Math.sin(a) * R; if (heightAt(x, z) > WATER + 0.4 && !(env.blocked && env.blocked(x, z, 0.5))) { tx = x; tz = z; go = true; break; } } timer = 3; }
-      const dx = tx - an.x, dz = tz - an.z, d = Math.hypot(dx, dz); if (go && d < 0.5) { go = false; timer = 5 + r() * 9; }
+      /* tujuan baru: cukup jauh, tidak berbalik tajam, jalurnya bebas batang; menyerah kalau terlalu lama supaya tidak berputar di tempat */
+      if (go && timer <= 0) { go = false; timer = 1 + r() * 2; }
+      if (!go && timer <= 0) { timer = 3; for (let k = 0; k < 30; k++) { const a = r() * TAU, R = 2 + r() * sp.walk.radius, x = home.x + Math.cos(a) * R, z = home.z + Math.sin(a) * R, ex = x - an.x, ez = z - an.z, D = Math.hypot(ex, ez), w = Math.atan2(-ez, ex) - base; if (D < 3 || (k < 22 && Math.abs(Math.atan2(Math.sin(w), Math.cos(w))) > 1.5) || heightAt(x, z) < WATER + 0.4) continue; let ok = true; if (env.blocked) for (let f = 0.15; f <= 1 && ok; f += 0.12) ok = !env.blocked(an.x + ex * f, an.z + ez * f, 0.45); if (ok) { tx = x; tz = z; go = true; timer = D / sp.walk.speed * 1.7 + 3; break; } } }
+      const dx = tx - an.x, dz = tz - an.z, d = Math.hypot(dx, dz); if (go && d < 0.9) { go = false; timer = 5 + r() * 9; }
       v += ((go ? sp.walk.speed * (dp < 3 ? 1.7 : 1) : 0) - v) * Math.min(1, dt * 1.6);
       const wl = dp < 5 && !go ? 0.32 * S * 4 : 0.02; const l0 = lift; lift += (wl - lift) * Math.min(1, dt * 1.5); if (Math.abs(lift - l0) > 2e-4) dirty = true;
       if (v > 0.01) {
         let w = Math.atan2(-dz, dx); if (env.blocked) for (const o of [0, 0.7, -0.7, 1.4, -1.4, 2.2]) if (!env.blocked(an.x + Math.cos(w + o) * 0.7, an.z - Math.sin(w + o) * 0.7, 0.2)) { w += o; break; }
-        const e = w - base; base += clamp(Math.atan2(Math.sin(e), Math.cos(e)), -1, 1) * dt * 1.1; let st = v * dt; ph += st * 4.4; const h = base + 0.85 * Math.sin(ph); an.yaw = h; const x0 = an.x, z0 = an.z; an.x += Math.cos(h) * st; an.z -= Math.sin(h) * st;
+        const e = w - base; base += clamp(Math.atan2(Math.sin(e), Math.cos(e)), -1, 1) * dt * 0.8; let st = v * dt; ph += st * 4.4; const h = base + 0.85 * Math.sin(ph); an.yaw = h; const x0 = an.x, z0 = an.z; an.x += Math.cos(h) * st; an.z -= Math.sin(h) * st;
         /* jarak antar titik jejak tetap: sisipkan titik baru setiap 4 cm */
         acc += st; while (acc >= ds) { acc -= ds; const f = st > 0 ? 1 - acc / st : 1; trail.unshift([lerp(x0, an.x, f), lerp(z0, an.z, f)]); trail.pop(); } dirty = true;
       }
