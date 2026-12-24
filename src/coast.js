@@ -73,57 +73,6 @@ export function saguaro(r, x, y, z, h, R) {
   return K;
 }
 
-/* ================= BEDAH: TERUMBU KARANG ================= */
-export function buildReefDissect(renderer) {
-  const S = stage(renderer, ['#1d5a78', '#06202e'], 0), r = rng(9);
-  S.scene.fog = new THREE.FogExp2(0x0a3550, 0.03);
-  /* dasar pasir */
-  const sand = new THREE.Mesh(new THREE.CircleGeometry(9, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: C(0.82, 0.74, 0.56), roughness: 1 })); sand.position.y = -0.5; sand.receiveShadow = true; S.scene.add(sand);
-  /* koloni karang di sekitar */
-  const cm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, side: THREE.DoubleSide }), G = [], GB = [];
-  for (let i = 0; i < 40; i++) { const a = r() * TAU, d = 2.4 + r() * 5, x = Math.cos(a) * d, z = Math.sin(a) * d * 0.8 - 1; if (z > 2.5 && Math.abs(x) < 3) continue; const p = coralPiece(r, 0.8 + r() * 1.2); p.rotateY(r() * TAU); p.translate(x, -0.5, z); G.push(p); }
-  const colony = S.add('terumbu', new THREE.Mesh(mergeGeometries(G), cm));
-  /* polip besar (diperbesar) di tengah: tangkai kapur, badan, tentakel, mulut */
-  const P = new THREE.Group(); S.scene.add(P); P.position.set(0, -0.5, 0.5);
-  const skelM = new THREE.MeshStandardMaterial({ color: C(0.95, 0.93, 0.88), roughness: 0.8 });
-  const cup = new THREE.CylinderGeometry(1.15, 1.35, 1.0, 32, 1, true).translate(0, 0.5, 0), septa = [];
-  for (let k = 0; k < 12; k++) septa.push(new THREE.BoxGeometry(0.04, 0.9, 0.5).translate(0, 0.45, 0.85).rotateY(k / 12 * TAU));
-  S.add('kerangka', new THREE.Mesh(mergeGeometries([cup, new THREE.CylinderGeometry(1.35, 1.6, 0.3, 32).translate(0, 0.1, 0), ...septa]), skelM), P);
-  const tissM = new THREE.MeshPhysicalMaterial({ color: C(0.95, 0.55, 0.4), roughness: 0.4, transparent: true, opacity: 0.85, transmission: 0.1, side: THREE.DoubleSide });
-  const body = new THREE.CylinderGeometry(0.95, 1.1, 1.6, 32, 4, true).translate(0, 1.3, 0), disc = new THREE.CircleGeometry(0.95, 32).rotateX(-Math.PI / 2).translate(0, 2.1, 0);
-  S.add('polip', new THREE.Mesh(mergeGeometries([body, disc]), tissM), P);
-  const mouth = S.add('polip', new THREE.Mesh(ellG([0.18, 0.06, 0.12], [0, 2.12, 0], 12), new THREE.MeshStandardMaterial({ color: C(0.5, 0.15, 0.15) })), P);
-  const tents = new THREE.Group(); P.add(tents); const tg = [];
-  for (let k = 0; k < 16; k++) { const a = k / 16 * TAU, x = Math.cos(a) * 0.75, z = Math.sin(a) * 0.75; tg.push(tubeG([[x, 2.1, z], [x * 1.3, 2.7, z * 1.3], [x * 1.55, 3.2, z * 1.55]], 0.07, 10, 6)); for (let q = 0; q < 6; q++) { const t = 0.2 + q * 0.14; tg.push(ellG([0.05, 0.05, 0.05], [x * (1 + t * 0.55), 2.1 + t * 1.1, z * (1 + t * 0.55)], 5)); } }
-  const tentM = tissM.clone(); S.add('tentakel', new THREE.Mesh(mergeGeometries(tg), tentM), tents);
-  /* zooxanthellae: bintik coklat keemasan di jaringan */
-  const zx = []; for (let i = 0; i < 160; i++) { const a = r() * TAU, y = 0.6 + r() * 1.45, rr = 1.0 + (r() - 0.5) * 0.05; zx.push(ellG([0.035, 0.035, 0.035], [Math.cos(a) * rr, y + 0.1, Math.sin(a) * rr], 4)); }
-  const zM = new THREE.MeshStandardMaterial({ color: C(0.55, 0.38, 0.1), roughness: 0.5 }), zMesh = S.add('zoox', new THREE.Mesh(mergeGeometries(zx), zM), P);
-  /* zooxanthellae yang keluar saat pemutihan */
-  const out = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: new THREE.Color(1.4, 1.0, 0.3), size: 0.07, transparent: true, depthWrite: false })); const NO = 80, op = new Float32Array(NO * 3), oseed = Array.from({ length: NO }, () => [r(), r(), r()]); out.geometry.setAttribute('position', new THREE.BufferAttribute(op, 3)); out.frustumCulled = false; S.scene.add(out);
-  /* ikan karang */
-  const fishes = new THREE.Group(); S.scene.add(fishes); const fg = mergeGeometries([ellG([0.22, 0.12, 0.05], [0, 0, 0], 10), new THREE.ConeGeometry(0.08, 0.14, 4).rotateZ(Math.PI / 2).translate(-0.27, 0, 0)]);
-  const fcols = [[1, 0.5, 0.1], [0.2, 0.5, 1], [1, 0.85, 0.15], [0.2, 0.8, 0.7]];
-  for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: C(...fcols[i % 4]), roughness: 0.4 })); if (i === 0) S.add('ikan', m, fishes); else fishes.add(m); }
-  const baseCols = []; cm.onBeforeCompile = (sh) => { sh.uniforms.uBleach = cm.userData.u; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uBleach;').replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95,0.94,0.9), uBleach);'); };
-  cm.userData.u = { value: 0 }; cm.customProgramCacheKey = () => 'reefBleach';
-  const tissBase = tissM.color.clone();
-  const state = { yaw: 0.2, yaw0: 0.2, pitch: 0.28, dist: 12, user: false, sun: 0.3, depth: 0, depthT: 0, b: 0 };
-  return S.finish(state, V(0, 1.2, 0), {
-    tick(dt, T, st) {
-      const temp = lerp(26, 33, st.sun), bl = smooth(30.2, 32.2, temp); st.temp = temp; st.b += (bl - st.b) * Math.min(1, dt * 1.5);
-      cm.userData.u.value = st.b * 0.9;
-      zM.opacity = 1 - st.b; zM.transparent = st.b > 0.01; zMesh.visible = st.b < 0.97;
-      tissM.userData.base && tissM.userData.base.copy(tissBase).lerp(C(0.96, 0.96, 0.95), st.b); tentM.userData.base && tentM.userData.base.copy(tissBase).lerp(C(0.96, 0.96, 0.95), st.b);
-      tents.children.forEach((m) => { m.rotation.y = Math.sin(T * 0.8) * 0.05; }); tents.scale.y = 1 + Math.sin(T * 1.5) * 0.04;
-      const pp = out.geometry.attributes.position; out.visible = st.b > 0.05;
-      for (let i = 0; i < NO; i++) { const q = oseed[i], u = (T * 0.15 + q[0]) % 1, a = q[1] * TAU; pp.setXYZ(i, Math.cos(a) * (1 + u * 2) , 0.6 + q[2] * 1.5 + u * 3 - 0.5 + 0.5, Math.sin(a) * (1 + u * 2) + 0.5); } pp.needsUpdate = true; out.material.opacity = st.b;
-      fishes.children.forEach((f, i) => { const a = T * (0.3 + (i % 3) * 0.08) + i * 0.52, rr = 2.6 + (i % 4) * 0.6; f.position.set(Math.cos(a) * rr, 0.6 + (i % 5) * 0.45 + Math.sin(T + i) * 0.1, Math.sin(a) * rr * 0.8); f.rotation.y = -a - Math.PI / 2; f.visible = i < 12 - Math.round(st.b * 8); });
-    },
-    api: { labels: { depth: null, sun: 'Suhu laut' } },
-  });
-}
-
 /* ================= BEDAH: GUMUK PASIR ================= */
 export function buildDuneDissect(renderer) {
   const S = stage(renderer, ['#8a7048', '#2a2014'], 0), r = rng(11);

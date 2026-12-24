@@ -65,38 +65,3 @@ export function buildRainforestDecor(scene, heightAt, spots) {
   return { update(P) { G.visible = Math.hypot(P.x - spots.tajuk[0], P.z - spots.tajuk[1]) < 230; } };
 }
 
-/* ================= BEDAH: LAPISAN TAJUK ================= */
-export function buildCanopyDissect(renderer) {
-  const S = stage(renderer, ['#2a4a2a', '#08140a'], 0), r = rng(71);
-  S.scene.fog = new THREE.FogExp2(0x2a4030, 0.012);
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(16, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: C(0.25, 0.2, 0.12), roughness: 1 })); ground.receiveShadow = true; S.scene.add(ground);
-  const barkM = new THREE.MeshStandardMaterial({ color: C(0.22, 0.18, 0.13), roughness: 0.95, envMapIntensity: 0.3 });
-  const tree = (x, z, h, cr, col, id, crownY) => { const g = [new THREE.CylinderGeometry(0.12 * h / 10, 0.2 * h / 10, h, 8).translate(x, h / 2, z)], L = [];
-    for (let i = 0; i < 420; i++) { const u = r() * TAU, v = Math.acos(2 * r() - 1), rr = Math.cbrt(r()); L.push(new THREE.PlaneGeometry(0.75, 1.1).rotateX(-Math.PI / 2 + (r() - 0.5)).rotateY(r() * TAU).translate(x + Math.sin(v) * Math.cos(u) * cr * rr, (crownY ?? h) + Math.cos(v) * cr * 0.4 * rr, z + Math.sin(v) * Math.sin(u) * cr * rr)); }
-    S.add(id, new THREE.Mesh(mg(g), barkM)); S.add(id, new THREE.Mesh(mg(L), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, side: THREE.DoubleSide }))); };
-  /* mencuat (~40 m), kanopi (~25-30 m), bawah tajuk (~5-15 m); skala diperkecil 1:2 */
-  tree(0, 0, 21, 4.5, C(0.25, 0.45, 0.18), 'mencuat');
-  for (const [x, z, h] of [[-6, -3, 14], [6, -2, 14.5], [-3, 5, 13.5], [5, 6, 14], [-8, 6, 13], [8, -7, 13.5], [-1, -8, 14]]) tree(x, z, h, 3.6, C(0.18, 0.38, 0.14), 'kanopi');
-  for (const [x, z, h] of [[-3, -1, 6], [3, 2, 5], [-5, 3, 4], [2, -4, 6.5], [6, 3, 4.5]]) tree(x, z, h, 1.6, C(0.22, 0.42, 0.2), 'bawah', h);
-  /* lantai hutan: serasah, paku, jamur */
-  const f = []; for (let i = 0; i < 300; i++) { const a = r() * TAU, d = r() * 12; f.push(new THREE.PlaneGeometry(0.25, 0.15).rotateX(-Math.PI / 2).rotateZ(r() * 3).translate(Math.cos(a) * d, 0.02, Math.sin(a) * d)); }
-  for (let i = 0; i < 25; i++) { const a = r() * TAU, d = 1 + r() * 9; for (let k = 0; k < 6; k++) f.push(new THREE.PlaneGeometry(0.15, 0.9).translate(0, 0.45, 0).rotateX(-0.6).rotateY(k / 6 * TAU).translate(Math.cos(a) * d, 0, Math.sin(a) * d)); }
-  S.add('lantai', new THREE.Mesh(mg(f), new THREE.MeshStandardMaterial({ color: C(0.4, 0.38, 0.18), side: THREE.DoubleSide, roughness: 0.9 })));
-  /* liana dan epifit */
-  const li = []; for (let k = 0; k < 6; k++) { const a = r() * TAU, d = 1 + r() * 2; li.push(tubeG([[Math.cos(a) * 0.3, 18, Math.sin(a) * 0.3], [Math.cos(a) * d, 10, Math.sin(a) * d], [Math.cos(a) * (d + 2), 0, Math.sin(a) * (d + 2)]], 0.05, 20, 5)); }
-  S.add('liana', new THREE.Mesh(mg(li), new THREE.MeshStandardMaterial({ color: C(0.35, 0.3, 0.2) })));
-  const ep = []; for (let k = 0; k < 8; k++) { const y = 6 + k * 1.5, a = k * 1.3; for (let q = 0; q < 6; q++) ep.push(new THREE.PlaneGeometry(0.12, 0.5).translate(0, 0.25, 0).rotateX(-0.5).rotateY(q / 6 * TAU).translate(Math.cos(a) * 0.25, y, Math.sin(a) * 0.25)); ep.push(ellG([0.06, 0.05, 0.06], [Math.cos(a) * 0.35, y + 0.35, Math.sin(a) * 0.35], 6)); }
-  S.add('epifit', new THREE.Mesh(mg(ep), new THREE.MeshStandardMaterial({ color: C(0.85, 0.5, 0.75), side: THREE.DoubleSide })));
-  /* berkas cahaya yang menembus tajuk */
-  const beamM = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.5, 1.0), transparent: true, opacity: 0.025, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-  for (let k = 0; k < 5; k++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.3, 22, 10, 1, true).translate(0, 11, 0), beamM); b.position.set(-6 + k * 3, 0, -2 + (k % 2) * 4); b.rotation.z = 0.15; S.scene.add(b); }
-  /* penanda tinggi pengamat */
-  const eye = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.05, 8, 40).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.0, 0.6) })); S.scene.add(eye);
-  const state = { yaw: 0.5, yaw0: 0.5, pitch: 0.12, dist: 30, user: false, sun: 0.0, depth: 0, depthT: 0, h: 0 };
-  const tgt = V(0, 2, 0);
-  const D = S.finish(state, tgt, {
-    tick(dt, T, st) { st.h += (st.sun - st.h) * Math.min(1, dt * 2); const y = lerp(0.5, 22, st.h); eye.position.y = y; tgt.y = lerp(3, 18, st.h); },
-    api: { labels: { depth: null, sun: 'Ketinggian pengamat' } },
-  });
-  return D;
-}

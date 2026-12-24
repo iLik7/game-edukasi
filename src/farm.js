@@ -154,37 +154,3 @@ export function buildHiveDissect(renderer) {
   });
 }
 
-/* ================= BEDAH: KOMPOS ================= */
-export function buildCompostDissect(renderer) {
-  const S = stage(renderer, ['#4a3a24', '#140e08'], 4.6), r = rng(41);
-  /* tumpukan kompos dipotong separuh; lapisan hijau (kaya nitrogen) dan cokelat (kaya karbon) */
-  const pile = new THREE.Group(); S.scene.add(pile);
-  const layers = [['hijau', 0.0, C(0.35, 0.55, 0.2)], ['coklat', 0.45, C(0.55, 0.4, 0.22)], ['hijau', 0.9, C(0.35, 0.55, 0.2)], ['coklat', 1.35, C(0.55, 0.4, 0.22)], ['hijau', 1.8, C(0.35, 0.55, 0.2)], ['coklat', 2.2, C(0.55, 0.4, 0.22)]];
-  const mats = { hijau: new THREE.MeshStandardMaterial({ color: C(0.35, 0.55, 0.2), roughness: 0.9, side: THREE.DoubleSide }), coklat: new THREE.MeshStandardMaterial({ color: C(0.55, 0.4, 0.22), roughness: 0.95, side: THREE.DoubleSide }) };
-  const radAt = (y) => 2.2 * Math.sqrt(Math.max(0, 1 - Math.pow(y / 2.7, 2)));
-  layers.forEach(([k, y0], i) => { const y1 = y0 + 0.45, g = new THREE.CylinderGeometry(radAt(y1), radAt(y0), 0.45, 32, 1, false, Math.PI / 2, Math.PI * 1.5).translate(0, y0 + 0.225, 0); S.add(k, new THREE.Mesh(g, mats[k]), pile); });
-  /* bahan: daun, ranting, sisa sayur */
-  const bits = []; for (let i = 0; i < 120; i++) { const y = r() * 2.5, a = Math.PI / 2 + r() * Math.PI * 1.5, rr = radAt(y) * (0.9 + r() * 0.12); bits.push(new THREE.PlaneGeometry(0.2, 0.1).rotateX(r() * 3).rotateY(r() * 3).translate(Math.cos(a) * rr, y, -Math.sin(a) * rr)); }
-  const bitsM = new THREE.MeshStandardMaterial({ color: C(0.45, 0.5, 0.2), side: THREE.DoubleSide }); const bitMesh = new THREE.Mesh(mergeGeometries(bits), bitsM); pile.add(bitMesh);
-  /* kompos matang: tanah gelap gembur yang menggantikan lapisan */
-  const done = S.add('matang', new THREE.Mesh(new THREE.CylinderGeometry(0.2, 2.25, 2.0, 32, 1, false, 0, TAU).translate(0, 1.0, 0), new THREE.MeshStandardMaterial({ color: C(0.2, 0.14, 0.09), roughness: 1 })));
-  /* mikroba (titik bercahaya), panas (partikel naik), cacing tanah */
-  const mic = S.mkFlow(Array.from({ length: 8 }, (_, i) => { const a = Math.PI * 0.6 + i * 0.4, y = 0.3 + (i % 4) * 0.5; return [[Math.cos(a) * 0.5, y, -Math.sin(a) * 0.5], [Math.cos(a) * 1.2, y + 0.3, -Math.sin(a) * 1.2], [Math.cos(a + 0.4) * 0.8, y + 0.1, -Math.sin(a + 0.4) * 0.8], [Math.cos(a) * 0.5, y, -Math.sin(a) * 0.5]]; }), new THREE.Color(1.2, 2.4, 1.0), 90, 0.06, { amt: (st) => st.micro, spd: 0.15, jit: 0.15 });
-  const heat = S.mkFlow([[[0, 1.5, 0], [0.1, 2.6, 0], [0, 3.6, 0.1], [0.2, 4.4, 0]], [[0.6, 1.2, -0.3], [0.7, 2.5, -0.3], [0.5, 3.8, -0.2]], [[-0.6, 1.2, 0.3], [-0.5, 2.6, 0.3], [-0.7, 3.8, 0.2]]], new THREE.Color(2.6, 1.2, 0.5), 50, 0.09, { amt: (st) => smooth(40, 60, st.temp), spd: 0.25, jit: 0.15 });
-  const worms = new THREE.Group(); S.scene.add(worms); const wm = new THREE.MeshStandardMaterial({ color: C(0.75, 0.4, 0.38), roughness: 0.4 });
-  for (let i = 0; i < 6; i++) { const a = Math.PI * 0.7 + i * 0.5, y = 0.3 + (i % 3) * 0.4, m = new THREE.Mesh(tubeG([[0, 0, 0], [0.15, 0.05, 0.05], [0.3, 0, -0.05], [0.45, 0.03, 0]], 0.035, 10, 6), wm); m.position.set(Math.cos(a) * 1.2, y, -Math.sin(a) * 1.2); m.rotation.y = r() * 3; if (i === 0) S.add('cacing', m, worms); else worms.add(m); }
-  const microReg = S.add('mikroba', new THREE.Mesh(ellG([0.12, 0.12, 0.12], [0.6, 1.4, 0.4], 8), new THREE.MeshStandardMaterial({ color: C(0.5, 0.9, 0.4), emissive: C(0.2, 0.5, 0.15) })));
-  const state = { yaw: 0.75, yaw0: 0.75, pitch: 0.3, dist: 12, user: false, sun: 0.3, depth: 0, depthT: 0, temp: 30, micro: 0.5 };
-  return S.finish(state, V(0, 1.4, 0), {
-    tick(dt, T, st) {
-      const w = st.sun * 12; /* minggu ke- */
-      const tgt = w < 0.5 ? lerp(30, 45, w * 2) : w < 3 ? lerp(45, 62, smooth(0.5, 1.5, w)) : w < 7 ? lerp(62, 40, smooth(3, 7, w)) : lerp(40, 28, smooth(7, 10, w));
-      st.temp += (tgt - st.temp) * Math.min(1, dt * 2); st.micro = smooth(0, 1, w) * (1 - 0.5 * smooth(8, 12, w));
-      const rot = smooth(1, 10, w); pile.scale.set(1 - rot * 0.15, 1 - rot * 0.35, 1 - rot * 0.15);
-      mats.hijau.userData.base && mats.hijau.userData.base.copy(C(0.35, 0.55, 0.2)).lerp(C(0.2, 0.14, 0.09), rot); mats.coklat.userData.base && mats.coklat.userData.base.copy(C(0.55, 0.4, 0.22)).lerp(C(0.2, 0.14, 0.09), rot);
-      bitMesh.visible = rot < 0.7; done.visible = w > 9.5; done.scale.setScalar(0.85);
-      worms.visible = w > 4; worms.children.forEach((m, i) => { m.rotation.y += Math.sin(T + i) * 0.01; });
-    },
-    api: { labels: { depth: null, sun: 'Minggu ke-' } },
-  });
-}
