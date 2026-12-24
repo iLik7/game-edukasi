@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { merge, C, setSH, ell, limb, tube, cone, rel, hairTexture, furMat, addEyes, quadSkeleton, brainGeo } from '../animal.js';
 import { lerp } from '../util.js';
+import { buluKulit, sayapLipat, ekorBulu } from '../bulu.js';
 
 /* Spec AYAM KAMPUNG betina (Gallus gallus domesticus). Satuan ~0,05 m, tanah di y = -2.4. Dua kaki. */
 const HEAD_P = [1.0, 0.6, 0], TAIL_P = [-1.3, 0.4, 0];
@@ -23,7 +24,7 @@ export default {
     const body = merge([ell([1.6, 1.1, 1.0], [0, 0, 0], 28, [0, 0, 0.25]), ell([0.95, 0.9, 0.85], [0.85, -0.15, 0]), ell([1.0, 0.75, 0.9], [-0.6, -0.35, 0]),
       ell([1.15, 0.6, 0.22], [0.0, 0.15, 0.92], 18, [0, 0, 0.2]), ell([1.15, 0.6, 0.22], [0.0, 0.15, -0.92], 18, [0, 0, 0.2])]);
     const head = rel(merge([limb([1.0, 0.6, 0], [1.55, 1.65, 0], 0.55, 0.32), ell([0.42, 0.38, 0.34], [1.75, 1.9, 0])]), HEAD_P);
-    const tail = rel(merge([ell([0.2, 0.9, 0.5], [-1.45, 1.0, 0], 16, [0, 0, 0.45]), ell([0.18, 0.75, 0.4], [-1.6, 0.8, 0], 14, [0, 0, 0.75])]), TAIL_P);
+    const tail = rel(merge([ell([0.42, 0.45, 0.42], [-1.4, 0.55, 0], 16, [0, 0, 0.45])]), TAIL_P);
     const legs = LEGS.map(() => ell([0.35, 0.5, 0.3], [0, -0.15, 0], 14));
     setSH(1);
     return { body, head, tail, legs };
@@ -45,7 +46,11 @@ export default {
       parts.push(limb([0.05, -1.5, 0], [-0.28, -1.58, 0], 0.035, 0.025));
       g.add(new THREE.Mesh(merge(parts), legM));
     });
-    return mats.concat([beakM, redM, legM]);
+    /* sayap terlipat dan bulu ekor yang berdiri seperti atap */
+    const bm = A.meshes[0].material, em = bm.clone(); em.side = THREE.DoubleSide; em.map = null; em.bumpMap = null; em.color = C(0.36, 0.17, 0.07); em.vertexColors = true; em.transparent = true;
+    if (A.sdf) A.root.add(new THREE.Mesh(buluKulit(A.sdf, sayapLipat({ x0: 1.25, x1: -1.5, y0: 0.62, y1: -0.32, z: 1.0, L: 1.35 })), em));
+    const tm = em.clone(); tm.color = C(0.27, 0.14, 0.07); for (const s of [1, -1]) { const q = new THREE.Mesh(ekorBulu({ n: 9, L: 1.6, W: 0.2, kipas: 1.15, turun: -0.8, bulat: 0.2, lengkung: -0.45, a: [0.22, 0.0, 0] }), tm); q.rotation.set(s * 1.2, 0, 0); q.position.z = s * 0.08; A.tail.add(q); }
+    return mats.concat([beakM, redM, legM, em, tm]);
   },
   bones() {
     const keel = ell([0.85, 0.55, 0.05], [0.55, -0.6, 0], 16), wing = [];

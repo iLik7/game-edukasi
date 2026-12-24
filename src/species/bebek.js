@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { merge, C, setSH, ell, limb, rel, hairTexture, furMat, addEyes, quadSkeleton } from '../animal.js';
 import AYAM from './ayam.js';
+import { buluKulit, sayapLipat, ekorBulu } from '../bulu.js';
 
 /* Spec ITIK/BEBEK (Anas platyrhynchos domesticus), turunan ayam: badan mendatar, paruh pipih, kaki pendek berselaput. Tanah di y = -1.85. */
 const HEAD_P = [1.1, 0.5, 0], TAIL_P = [-1.5, 0.3, 0];
@@ -17,7 +18,7 @@ export default {
     const body = merge([ell([1.7, 0.85, 0.95], [0, 0, 0], 28, [0, 0, 0.08]), ell([0.9, 0.8, 0.85], [0.9, 0.05, 0]), ell([1.1, 0.6, 0.85], [-0.8, -0.1, 0]),
       ell([1.2, 0.45, 0.22], [-0.1, 0.25, 0.88], 18), ell([1.2, 0.45, 0.22], [-0.1, 0.25, -0.88], 18)]);
     const head = rel(merge([limb([1.1, 0.5, 0], [1.55, 1.45, 0], 0.45, 0.28), ell([0.42, 0.36, 0.33], [1.75, 1.7, 0])]), HEAD_P);
-    const tail = rel(ell([0.45, 0.15, 0.4], [-1.75, 0.45, 0], 14, [0, 0, -0.35]), TAIL_P);
+    const tail = rel(ell([0.4, 0.2, 0.4], [-1.62, 0.36, 0], 14, [0, 0, -0.3]), TAIL_P);
     const legs = LEGS.map(() => ell([0.3, 0.35, 0.28], [0, -0.05, 0], 12));
     setSH(1);
     return { body, head, tail, legs };
@@ -35,7 +36,11 @@ export default {
       const web = new THREE.CircleGeometry(0.42, 10, -0.5, 1.0).rotateX(-Math.PI / 2).translate(0.05, -1.23, 0); parts.push(web.index ? web.toNonIndexed() : web);
       g.add(new THREE.Mesh(merge(parts.map((p) => p.index ? p.toNonIndexed() : p)), legM));
     });
-    return mats.concat([billM, legM]);
+    /* sayap terlipat dengan cermin biru (spekulum), dan ekor pendek runcing */
+    const em = A.meshes[0].material.clone(); em.side = THREE.DoubleSide; em.map = null; em.bumpMap = null; em.color = C(0.5, 0.38, 0.27); em.vertexColors = true; em.transparent = true; const sp = em.clone(); sp.color = C(0.12, 0.22, 0.6); sp.roughness = 0.4;
+    if (A.sdf) { A.root.add(new THREE.Mesh(buluKulit(A.sdf, sayapLipat({ x0: 1.15, x1: -1.55, y0: 0.6, y1: -0.12, z: 0.95, L: 1.3 })), em)); A.root.add(new THREE.Mesh(buluKulit(A.sdf, [1, -1].flatMap((s) => [0, 1, 2, 3].map((k) => [[-0.62 - k * 0.1, 0.06 + k * 0.05, s * 0.95], [-1, 0.05, 0], 0.4, 0.09, 0.2, 1 + 0.1 * k]))), sp)); }
+    const q = new THREE.Mesh(ekorBulu({ n: 9, L: 0.95, W: 0.15, kipas: 0.9, turun: -0.22, bulat: 0.35, a: [-0.1, 0.12, 0] }), em); A.tail.add(q);
+    return mats.concat([billM, legM, em, sp]);
   },
   bones() {
     const keel = ell([0.85, 0.45, 0.05], [0.55, -0.5, 0], 16), wing = [];

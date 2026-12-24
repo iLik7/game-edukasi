@@ -208,5 +208,5 @@ export function rigWing(g) {
   const wz = len * 0.42, I = new Uint16Array(n * 4), W = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const w = sm(0.3, 0.55, Math.abs(P.getZ(i)) / len); I[i * 4 + 1] = 1; W[i * 4] = 1 - w; W[i * 4 + 1] = w; }
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4));
   const b0 = new THREE.Bone(), b1 = new THREE.Bone(); b1.position.z = s * wz; b0.add(b1); const sk = new THREE.Skeleton([b0, b1], [new THREE.Matrix4(), new THREE.Matrix4().makeTranslation(0, 0, -s * wz)]);
-  const m = new THREE.SkinnedMesh(geo, old.material); m.add(b0); m.bind(sk, I4); m.userData = old.userData; m.castShadow = old.castShadow; m.receiveShadow = true; geo.computeBoundingSphere(); m.boundingSphere = geo.boundingSphere.clone(); m.boundingSphere.radius *= 1.3; old.removeFromParent(); g.add(m); return b1;
+  const m = new THREE.SkinnedMesh(geo, old.material); m.add(b0); m.bind(sk, I4); m.userData = old.userData; m.castShadow = old.castShadow; m.receiveShadow = false; geo.computeBoundingSphere(); m.boundingSphere = geo.boundingSphere.clone(); m.boundingSphere.radius *= 1.3; old.removeFromParent(); g.add(m); return b1;
 }

@@ -87,7 +87,7 @@ export function assemble(spec, parts, mats, layer, done) {
   const head = mk(parts.head, spec.pivots.head, 'head'), tail = mk(parts.tail, spec.pivots.tail, 'tail');
   if (parts.extra) for (const [geo, km] of parts.extra) { const m = new THREE.Mesh(geo, M(km)); m.castShadow = true; m.userData.layer = layer; root.add(m); meshes.push(m); }
   const legs = parts.legs.map((g, i) => mk(g, spec.pivots.legs[i], 'legs'));
-  const wings = (parts.wings || []).map((w) => { const g = mk(w.geo, w.piv, 'wings'); g.userData.side = w.side; g.children[0].castShadow = true; return g; });
+  const wings = (parts.wings || []).map((w) => { const g = mk(w.geo, w.piv, 'wings'); g.userData.side = w.side; g.children[0].castShadow = true; g.children[0].receiveShadow = false; return g; });
   const A = { root, meshes, head, tail, legs, wings, sdf: layer === 'kulit' ? parts.sdf : null }; head.userData.A = A; return A;
 }
 
@@ -200,7 +200,7 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
       /* terbang: kepakan turun bertenaga, naik dengan pergelangan terlipat; burung besar diselingi melayang; menukik: sayap ditarik */
       const F = W.flapF || 13, big = F < 9, dive = cmd && cmd.dive && climb < -0.5 ? 1 : 0, glide = big ? smooth(-0.1, 0.5, Math.sin(T * 0.55 + seed)) * (climb > 0.6 ? 0.2 : 1) : 0, pw = (1 - glide) * (1 - dive);
       flP += dt * F * (0.55 + 0.45 * pw); const s1 = Math.sin(flP), up = Math.max(0, Math.cos(flP)), a = flA;
-      A.wings.forEach((g, i) => { const d = g.userData.side; g.rotation.x = -d * (a * (s1 * (big ? 0.55 : 0.8) * pw + 0.16 + 0.12 * glide) + (1 - a) * (W.wingRest || 0.35)); g.rotation.y = -d * (W.fold * (1 - a) + a * (dive * 0.75 + up * 0.12 * pw)); wrist[i].rotation.x = -d * a * (Math.sin(flP - 1.1) * (big ? 0.5 : 0.65) * pw - 0.1 * glide); wrist[i].rotation.y = -d * a * (up * 0.55 * pw + dive * 0.6); });
+      A.wings.forEach((g, i) => { const d = g.userData.side; g.rotation.x = -d * (a * (s1 * (big ? 0.55 : 0.8) * pw + 0.16 + 0.12 * glide) + (1 - a) * (W.wingRest || 0.35)); g.rotation.y = -d * (W.fold * (1 - a) + a * (dive * 0.75 + up * 0.12 * pw)); if (W.lipat) { /* hinggap: sayap dilipat rapat di sisi badan, bulu saling menumpuk */ const q = 1 - a, z = q * q * (3 - 2 * q); g.rotation.order = 'ZXY'; g.rotation.z = W.lipat[2] * z; g.scale.set(lerp(1, W.lipat[0], z), 1, lerp(1, W.lipat[1], z)); const z0 = g.userData.z0 ??= g.position.z; g.position.z = z0 + d * W.lipat[3] * z; } wrist[i].rotation.x = -d * a * (Math.sin(flP - 1.1) * (big ? 0.5 : 0.65) * pw - 0.1 * glide); wrist[i].rotation.y = -d * a * (up * 0.55 * pw + dive * 0.6); });
       A.legs.forEach((g) => { g.rotation.z = -1.25 * a * (cmd && cmd.dive && climb > -1.5 ? 0.2 : 1); });   /* kaki dilipat ke belakang saat terbang */
       an.flapLift = -s1 * 0.05 * pw * a * (big ? 2 : 1);
     } else if (A.wings.length) { /* kupu-kupu: sayap hampir menutup di atas, sesekali meluncur; sayap belakang sedikit tertinggal */
@@ -308,6 +308,7 @@ export function buildAnimalDissect(renderer, spec) {
 
   const foldMat = new THREE.MeshStandardMaterial({ color: 0x33291f, roughness: 1 });
   const state = { yaw: spec.camYaw || 0, yaw0: spec.camYaw || 0, pitch: 0.3, dist: 16, user: false, sun: 0.2, depth: 0, depthT: 0 };
+  if (rigged) { state.KR = KR; state.R = R; } if (spec.scenery) spec.scenery(scene, state);
   for (const id in ent) for (const m of ent[id].mats) { m.userData.base = m.color.clone(); m.transparent = true; }
   ent.kulit.mats.push(...extraMats);
   const k = {}; for (const id in ent) k[id] = 0;

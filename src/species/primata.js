@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { merge, C, setSH, ell, limb, tube, cone, rel, hairTexture, furMat, addEyes, faceKit, quadSkeleton, brainGeo } from '../animal.js';
-import { lerp, rng, TAU } from '../util.js';
+import { lerp, rng, TAU, smooth } from '../util.js';
+import { helai, pipa, mg, campur, BENTUK, urat, matKulit, C as W } from '../botani.js';
 
 /* PABRIK PRIMATA: berjalan merangkak dengan lengan panjang (tumpuan kepalan tangan) dan kaki pendek pencengkeram.
    Satuan ~0,1 m (orangutan); tarsius memakai skala dunia kecil dan mata raksasa. Model menghadap +x. */
@@ -29,8 +30,8 @@ export function makePrimate(o) {
     id: o.id, dist: o.dist || [10, 20], groundY, worldScale: o.worldScale || 0.3, hitR: o.hitR || 0.9, hitY: 0.6, muscleShrink: 0.86,
     pivots: { head: HEAD_P, tail: TAIL_P, legs: LEGS },
     walk: { speed: 0.55, step: 3.0, swing: 0.45, radius: o.radius || 12, keep: 2, tailA: 0, ...(o.walk || {}) },
-    camTarget: [0.1, 0.3, 0], camYaw: 0.45, bg: o.bg || ['#2a3a26', '#0b100a'], pedR: 5, dotSize: 0.11,
-    vitals: o.vitals,
+    camTarget: o.camTarget || [0.1, 0.3, 0], camYaw: o.camYaw ?? 0.45, bg: o.bg || ['#2a3a26', '#0b100a'], pedR: 5, dotSize: 0.11,
+    vitals: o.vitals, scenery: o.scenery, onUpdate: o.onUpdate,
     capText: o.capText,
     bodyParts(sh) {
       setSH(sh);
@@ -98,7 +99,24 @@ export const SP_ORANGUTAN = makePrimate({ id: 'orangutan', shaggy: true, muz: 0.
   },
   vitals: (a) => ({ bpm: Math.round(lerp(60, 120, a)), rr: Math.round(lerp(14, 34, a)) }),
   capText: (s) => 'Perkiraan untuk orangutan: jantung ' + Math.round(lerp(60, 120, s)) + ' detak per menit. ' + (s > 0.6 ? 'Saat bergelantungan dan memanjat, otot lengan dan bahu bekerja paling keras.' : 'Orangutan banyak beristirahat dan bergerak pelan untuk menghemat tenaga.') + ' Angka ini kisaran umum.' });
-export const SP_TARSIUS = makePrimate({ id: 'tarsius', arm: 0.7, leg: 1.3, head: 1.55, eyeR: 0.26, sink: 0.35, irisK: 0.92, nosePad: [0.4, 0.28, 0.24], bigEars: true, worldScale: 0.045, hitR: 0.35, tail: [0.45, 0.38, 0.3], hair: '#8a7258', hairDark: 'rgba(60,45,30,0.4)', hairLight: 'rgba(200,180,150,0.3)', sheen: [0.9, 0.85, 0.75], faceCol: [0.55, 0.45, 0.36], iris: [0.7, 0.45, 0.15], limbR: 0.7, radius: 4,
+export const SP_TARSIUS = makePrimate({ id: 'tarsius', camTarget: [0.35, 1.25, 0], camYaw: 0.85, arm: 0.7, leg: 1.3, head: 1.3, bigEars: true, dada: 0.86, worldScale: 0.045, hitR: 0.35, tail: [0.45, 0.38, 0.3], hair: '#8a7258', hairDark: 'rgba(60,45,30,0.4)', hairLight: 'rgba(200,180,150,0.3)', sheen: [0.9, 0.85, 0.75], faceCol: [0.55, 0.45, 0.36], iris: [0.7, 0.45, 0.15], limbR: 0.7, radius: 4,
+  /* tengkorak bulat, moncong nyaris rata, telinga lebar setipis kertas */
+  headParts: () => [ell([0.6, 0.56, 0.6], [1.72, 1.66, 0], 28), ell([0.3, 0.2, 0.26], [2.16, 1.4, 0], 18), ell([0.34, 0.3, 0.42], [1.98, 1.5, 0], 18), ell([0.4, 0.36, 0.4], [1.5, 1.32, 0], 16)],
+  face(A, HP) {
+    /* mata raksasa menghadap ke depan: tiap bola mata seberat otaknya */
+    const mats = addEyes(A.head, HP, { p: [2.16, 1.76, 0.3], r: 0.285, toe: 0.4, iris: [0.86, 0.5, 0.12], pupil: 'round', lid: [0.36, 0.27, 0.19], sink: 0.52, irisK: 0.92, open: 1.7 }), K = faceKit(A, HP), o = (x, y, z) => [x - HP[0], y - HP[1], z - HP[2]];
+    K.both([2.1, 1.7, 0.3], 0.34, 0.33, [0.34, 0.25, 0.17], { soft: 0.35 }).decal([2.42, 1.46, 0], 0.17, 0.16, [0.72, 0.58, 0.46], { soft: 0.4 }).decal([2.5, 1.5, 0], 0.075, 0.055, [0.5, 0.33, 0.28], { soft: 0.2 }).both([2.5, 1.49, 0.035], 0.016, 0.012, [0.05, 0.03, 0.03], { soft: 0.3 }).line([[2.3, 1.32, 0.2], [2.44, 1.33, 0.08], [2.46, 1.35, 0], [2.44, 1.33, -0.08], [2.3, 1.32, -0.2]], 0.012, [0.2, 0.12, 0.1]);
+    mats.push(...K.build());
+    const tl = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6, transparent: true }), g = []; for (const s of [1, -1]) { g.push(helai({ L: 0.62, W: 0.25, a0: 0.35, a1: -0.25, cekung: -0.5, nu: 8, nv: 10, bentuk: BENTUK.bundar, col: (u, v) => campur(W(0.86, 0.62, 0.52), W(0.5, 0.38, 0.29), smooth(0.45, 1, Math.max(Math.abs(u), v))) }).rotateY(Math.PI / 2 - s * 0.55).rotateX(s * 0.5).translate(...o(1.55, 2.0, s * 0.42))); for (let k = 0; k < 7; k++) g.push(pipa([o(2.36, 1.4 + (k % 3) * 0.03, s * 0.14), o(2.5, 1.38 + (k - 3) * 0.05, s * 0.42), o(2.45, 1.3 + (k - 3) * 0.09, s * 0.68)], [0.005, 0.002], 6, 3, W(0.2, 0.15, 0.1))); }
+    A.head.add(new THREE.Mesh(mg(g), tl));
+    /* ekor panjang nyaris gundul dengan jumbai di ujung */
+    const tm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, transparent: true }), e = [pipa([[0.1, 0, 0], [-0.5, 0.0, 0], [-1.3, 0.12, 0.08], [-2.3, 0.05, 0.02], [-3.2, 0.35, -0.06]], (t) => 0.06 * (1 - 0.45 * t), 40, 7, (t) => campur(W(0.52, 0.4, 0.29), W(0.3, 0.21, 0.15), t))]; const r = rng(4); for (let i = 0; i < 90; i++) { const t = r(), a = r() * TAU, x = lerp(-2.5, -3.25, t), y = lerp(0.09, 0.37, t), L = 0.16 + r() * 0.12; e.push(pipa([[x, y, -0.03], [x - L * 0.8, y + Math.sin(a) * L * 0.6 + 0.04, Math.cos(a) * L * 0.6]], [0.014, 0.003], 2, 3, campur(W(0.3, 0.2, 0.13), W(0.55, 0.42, 0.3), r()))); } A.tail.add(new THREE.Mesh(mg(e), tm));
+    return mats.concat([tl, tm]);
+  },
+  /* tarsius hidup memeluk batang tegak: badan diputar berdiri saat diam, lalu mendatar saat melompat */
+  scenery(scene, st) { const g = new THREE.Group(); scene.add(g); st.bt = g; const nx = 0.975, ny = -0.22, c = (t) => [0.145 + nx * 0.3 + 0.22 * t, 0.09 + ny * 0.3 + 0.975 * t]; const b = new THREE.Mesh(mg([pipa([-0.75, 0.6, 2.2, 4.2].map((t, i) => { const [x, y] = c(t); return [x + (i === 3 ? 0.12 : 0), y, 0.03 * (i % 2)]; }), (t) => 0.5 * (1 - 0.2 * t) * (1 + 0.03 * Math.sin(t * 30)), 26, 18, null, 0.7), pipa([[...c(3.0), 0], [c(3.0)[0] + 0.7, c(3.0)[1] + 0.5, 0.3], [c(3.0)[0] + 1.5, c(3.0)[1] + 0.7, 0.5]], [0.14, 0.05], 14, 8, null, 0.7)]), matKulit('oak', 1, 1, { color: W(0.8, 0.74, 0.66) })); b.castShadow = b.receiveShadow = true; g.add(b);
+    const d = []; for (let k = 0; k < 9; k++) { const t = 0.3 + k * 0.085, x = c(3.0)[0] + 1.5 * t, y = c(3.0)[1] + 0.5 * Math.sqrt(t) + 0.15 * t; d.push(helai({ L: 0.75, W: 0.2, a0: 0.9 + (k % 3) * 0.2, a1: 2.0, lipat: 0.2, nu: 6, nv: 9, col: (u, v) => campur(W(0.16, 0.38, 0.11), W(0.46, 0.64, 0.24), Math.pow(1 - Math.abs(u), 7) + 0.15 * v) }).rotateY(k * 2.2).translate(x, y, 0.5 * t)); } const m = new THREE.Mesh(mg(d), new THREE.MeshStandardMaterial({ vertexColors: true, map: urat('sirip'), side: THREE.DoubleSide, roughness: 0.5 })); m.castShadow = true; g.add(m); },
+  onUpdate(st, rig) { const k = 1 - smooth(0.24, 0.32, st.sun); st.pl = st.pl === undefined ? k : st.pl + (k - st.pl) * 0.12; const q = st.pl, a = 1.35 * q; rig.rotation.z = a; rig.position.set(-0.3 * q, 0.55 * q, 0); rig.scale.z = 1 - 0.3 * q; if (st.R) { const b = st.KR.bones, n = st.R.neck; if (n >= 0) b[n].rotation.z -= 0.45 * q; b[st.R.head].rotation.z -= (n >= 0 ? 0.75 : 1.2) * q; b[st.R.head].rotation.y += 0.55 * Math.sin((st.tt = (st.tt || 0) + 0.008)) * q; } if (st.bt) st.bt.position.set((1 - q) * 2.2, 0, (q - 1) * 1.9); },
   walk: { speed: 1.2, step: 6, swing: 0.4, hop: 0.4, hopT: 0.8 },
   vitals: (a) => ({ bpm: Math.round(lerp(200, 400, a)), rr: Math.round(lerp(40, 90, a)) }),
   capText: (s) => 'Perkiraan kasar untuk tarsius: jantung ' + Math.round(lerp(200, 400, s)) + ' detak per menit. ' + (s > 0.6 ? 'Saat melompat menangkap serangga, kaki belakangnya yang panjang bekerja seperti pegas.' : 'Siang hari tarsius tidur di lubang pohon atau rumpun bambu.') });

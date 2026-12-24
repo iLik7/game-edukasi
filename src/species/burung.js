@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { merge, C, setSH, ell, limb, tube, cone, rel, hairTexture, furMat, canvasTex, addEyes, quadSkeleton, brainGeo } from '../animal.js';
 import { lerp } from '../util.js';
+import { sayapBulu, ekorBulu } from '../bulu.js';
 
 /* PABRIK BURUNG. makeBird(P) membuat spec burung dengan proporsi, sayap, ekor, kaki, dan pola bulu sendiri,
    sehingga kutilang, elang, enggang, cendrawasih, raja udang, dll. tidak lagi berbentuk sama.
@@ -22,7 +23,7 @@ function mk(P0) {
   const legLen = 0.82 * P.legL, groundY = legY - legLen;
   return { P, L, G, HEAD_P, TAIL_P, LEGS, SH_P, legLen, groundY };
 }
-const WR = 0.5;   /* sayap terangkat di adegan bedah */
+const WR = 0.95;   /* sayap terangkat di adegan bedah */
 const GUT = [[0.05, -0.25, 0.12], [-0.15, -0.35, -0.1], [-0.35, -0.25, 0.1], [-0.55, -0.3, -0.05], [-0.8, -0.32, 0]];
 
 const tx = {};
@@ -36,30 +37,15 @@ const wingTex = (P) => tex('w' + P.id, () => {
     x.clearRect(0, 0, N, N);
     const lead = (v) => N * (0.97 - 0.12 * v * v), trail = (v) => N * (0.02 + (P.fingers ? 0.3 : 0.55) * Math.pow(v, P.fingers ? 2.2 : 1.6));
     const g = x.createLinearGradient(N, 0, 0, 0); g.addColorStop(0, W.lead); g.addColorStop(0.45, W.mid); g.addColorStop(1, W.trail);
-    x.fillStyle = g; x.beginPath();
-    for (let i = 0; i <= 30; i++) { const v = i / 30; x.lineTo(lead(v), N - v * N * 0.98); }
-    for (let i = 30; i >= 0; i--) { const v = i / 30; x.lineTo(trail(v), N - v * N * 0.98); }
-    x.fill();
+    x.fillStyle = g; x.fillRect(0, 0, N, N);
     if (W.tipCol) { x.globalCompositeOperation = 'source-atop'; x.fillStyle = W.tipCol; x.fillRect(0, 0, N, N * 0.22); x.globalCompositeOperation = 'source-over'; }
     if (W.patch) { x.globalCompositeOperation = 'source-atop'; x.fillStyle = W.patch[0]; x.fillRect(N * W.patch[1], N * (1 - W.patch[3]), N * (W.patch[2] - W.patch[1]), N * (W.patch[3] - W.patch[4])); x.globalCompositeOperation = 'source-over'; }
     /* garis-garis melintang (pola elang) */
     if (W.bars) { x.globalCompositeOperation = 'source-atop'; x.strokeStyle = W.barCol; x.lineWidth = N / (W.bars * 4); for (let k = 0; k < W.bars; k++) { const xx = N * (0.08 + k / W.bars * 0.6); x.beginPath(); x.moveTo(xx, 0); x.lineTo(xx + N * 0.05, N); x.stroke(); } x.globalCompositeOperation = 'source-over'; }
-    /* bulu terbang: sekunder di pangkal, primer di ujung */
-    x.lineWidth = 2; x.strokeStyle = W.quill;
-    for (let k = 0; k < 18; k++) { const v = 0.04 + k / 18 * 0.92, xl = trail(v), xr = lead(v) * 0.62 + xl * 0.38; x.beginPath(); x.moveTo(xr, N - v * N * 0.98); x.lineTo(xl, N - (v + (k > 9 ? 0.08 : 0.02)) * N * 0.98); x.stroke(); }
-    /* bulu penutup (kovert) lebih pucat di dekat tepi depan */
-    for (let k = 0; k < 40; k++) { const v = (k % 20) / 20 * 0.6, xx = lead(v) - 10 - (k >= 20 ? 22 : 0); x.fillStyle = W.covert; x.beginPath(); x.ellipse(xx, N - v * N, 9, 6, 0, 0, Math.PI * 2); x.fill(); }
-    /* "jari" bulu primer terpisah di ujung (burung pelayang: elang, enggang) */
-    if (P.fingers) { x.globalCompositeOperation = 'destination-out'; for (let k = 0; k < P.fingers; k++) { const xx = N * (0.25 + k / P.fingers * 0.6); x.beginPath(); x.moveTo(xx, 0); x.lineTo(xx + N * 0.035, 0); x.lineTo(xx + N * 0.012, N * 0.2); x.closePath(); x.fill(); } x.globalCompositeOperation = 'source-over'; }
   });
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.repeat.set(1, 1); return t;
 });
-function wingGeo(K, s) {
-  const P = K.P, wl = 2.3 * P.wingL, ww = 1.5 * P.wingW;
-  const p = new THREE.PlaneGeometry(ww, wl, 6, 10); p.translate(-0.25 * P.wingW, wl / 2, 0);
-  const pos = p.attributes.position; for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i); pos.setZ(i, -0.12 * Math.sin(Math.PI * y / wl) - 0.05 * x); }
-  p.rotateX(Math.PI / 2); if (s < 0) p.scale(1, 1, -1); p.computeVertexNormals(); return p;
-}
+const wingGeo = (K, s) => sayapBulu(K.P, s);
 /* titik pada sayap (relatif bahu) setelah sayap diangkat WR, dalam koordinat model */
 function wp(K, s, x, z) { const P = K.SH_P(s), a = -s * WR, zz = s * z * K.P.wingL; return [P[0] + x, P[1] - zz * Math.sin(a), P[2] + zz * Math.cos(a)]; }
 
@@ -69,7 +55,7 @@ export function makeBird(P0 = {}) {
   return {
   id: P.id, dist: [9, 17], groundY: K.groundY, worldScale: 0.1, hitR: 0.35, hitY: 0.15, muscleShrink: 0.86, birdK: K,
   pivots: { head: HEAD_P, tail: TAIL_P, legs: LEGS },
-  walk: { speed: 3.2, step: 6, swing: 0, radius: 7, keep: 1.0, fly: 1.7, perch: true, fold: 1.45, wingRest: 1.25, flapF: 22, graze: 0.5, tailA: 0.08, tailF: 3 },
+  walk: { speed: 3.2, step: 6, swing: 0, radius: 7, keep: 1.0, fly: 1.7, perch: true, fold: 1.68, wingRest: 1.78, lipat: [0.56, 0.7, 0.3, 0.23], flapF: 22, graze: 0.5, tailA: 0.08, tailF: 3 },
   wingRest: WR, camTarget: [0, 0.1, 0], camYaw: 0.25, bg: ['#3a4a52', '#11181c'], pedR: 3.2, dotSize: 0.08,
   vitals: (a) => ({ bpm: Math.round(lerp(400, 900, a)), rr: Math.round(lerp(50, 140, a)) }),
   capText: (s) => 'Perkiraan kasar untuk burung kecil: jantung ' + Math.round(lerp(400, 900, s)) + ' detak per menit, napas ' + Math.round(lerp(50, 140, s)) + ' kali per menit. ' + (s > 0.6 ? 'Saat terbang, otot dada bekerja keras sehingga butuh oksigen sangat banyak.' : 'Saat hinggap, detak jantung jauh lebih lambat.') + ' Titik biru: udara mengalir satu arah lewat kantong udara dan paru-paru.',
@@ -82,7 +68,7 @@ export function makeBird(P0 = {}) {
     /* ekor: panjang/lebar, bisa bercabang (layang-layang) atau mengembang (kipas) */
     const tl = 0.75 * P.tailL, tw = 0.26 * P.tailW, tparts = [ell([0.3 * L, 0.12 * G, 0.22 * G], [-0.85 * L, -0.2 * G, 0], 12, [0, 0, P.tailDroop])];
     if (P.tailFork) for (const s of [1, -1]) tparts.push(ell([tl, 0.05, tw * 0.55], [-0.85 * L - tl * 0.8, -0.2 * G - tl * 0.8 * Math.sin(P.tailDroop), s * tw * 0.5], 14, [0, s * P.tailFork, P.tailDroop]));
-    else tparts.push(ell([tl, 0.05, tw * (1 + P.tailFan)], [-0.85 * L - tl * 0.8, -0.2 * G - tl * 0.8 * Math.sin(P.tailDroop), 0], 16, [0, 0, P.tailDroop]));
+    else tparts.push(ell([0.24, 0.07, tw * 0.62], [-0.85 * L - 0.2, -0.2 * G - 0.2 * Math.sin(P.tailDroop), 0], 14, [0, 0, P.tailDroop]));   /* helai ekornya ditambahkan di face() */
     const tail = rel(merge(tparts), TAIL_P);
     const legs = LEGS.map(() => ell([0.2 * G, 0.25 * G, 0.15 * G], [0, 0.05, 0], 12));
     const extra = [[ell([0.75 * L, 0.4 * G, 0.46 * G], [0.1 * L, -0.18 * G, 0], 22, [0, 0, 0.35]), 'belly'], [ell([0.3 * L, 0.16 * G, 0.2 * G], [-0.72 * L, -0.4 * G, 0], 12, [0, 0, 0.4]), 'vent']];
@@ -96,7 +82,7 @@ export function makeBird(P0 = {}) {
     const belly = new THREE.MeshPhysicalMaterial({ color: C(0.86, 0.84, 0.8), roughness: 0.85, sheen: 1, sheenColor: new THREE.Color(1, 1, 1) });
     const vent = new THREE.MeshStandardMaterial({ color: C(0.98, 0.72, 0.15), roughness: 0.8 });
     const tail = new THREE.MeshStandardMaterial({ color: C(0.16, 0.14, 0.13), roughness: 0.75 });
-    const wings = new THREE.MeshStandardMaterial({ map: wingTex(P), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
+    const wings = new THREE.MeshStandardMaterial({ map: wingTex(P), side: THREE.DoubleSide, roughness: 0.8 });
     return { body, head, tail, legs: body, belly, vent, wings };
   },
   face(A, HP) {
@@ -122,6 +108,8 @@ export function makeBird(P0 = {}) {
       if (P.talon) g.add(new THREE.Mesh(merge([-0.35, 0, 0.35, Math.PI].map((a) => { const r0 = (a === Math.PI ? 0.24 : 0.3) * lr, x0 = Math.cos(a) * r0, z0 = Math.sin(a) * r0; return limb([x0, ty, z0], [x0 + Math.cos(a) * 0.1, ty - 0.06, z0 + Math.sin(a) * 0.1], 0.02 * lr, 0.004, 6); })), clawM));
       if (thighM) g.add(new THREE.Mesh(ell([0.14 * lr, 0.3 * lk, 0.13 * lr], [0.04, -0.2 * lk, 0], 12), thighM));
     });
+    /* bulu ekor (rektriks) memakai bahan ekor yang sama supaya warna tiap jenis ikut */
+    if (!P.tailFork) { const tl = 0.75 * P.tailL, tw = 0.26 * P.tailW, m = A.tail.children[0].material; m.side = THREE.DoubleSide; const q = new THREE.Mesh(ekorBulu({ n: 12, L: tl * 1.85, W: tw * 0.36, kipas: 0.2 + 0.24 * P.tailW + 0.5 * P.tailFan, turun: P.tailDroop, atap: 0.12, a: [-0.12, -0.05 * G, 0] }), m); q.castShadow = true; A.tail.add(q); }
     return mats.concat([beakM, legM, rump, clawM].concat(thighM ? [thighM] : []));
   },
   bones() {

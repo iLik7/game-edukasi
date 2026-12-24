@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { merge, C, setSH, ell, limb, tube, cone, rel, hairTexture, addEyes, faceKit, quadSkeleton, brainGeo } from '../animal.js';
-import { lerp } from '../util.js';
+import { lerp, rng } from '../util.js';
+import { bola, mg, seresah, pipa, campur, acak3, C as W } from '../botani.js';
 
 /* Spec PENYU HIJAU (Chelonia mydas) merayap di pasir. Model menghadap +x, tanah di y = -0.5.
    Kaki berupa sirip: sirip depan panjang, sirip belakang pendek. Ayunan sirip memakai sumbu y (legAxis). */
@@ -10,12 +11,15 @@ const GUT = [[0.55, -0.15, -0.2], [0.2, -0.25, 0.3], [-0.2, -0.2, -0.3], [-0.5, 
 
 let ts = null, tk = null;
 /* karapas: sisik (skut) besar bersusun dengan guratan memancar */
-const shellTex = () => ts || (ts = (() => { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#4d4128'; x.fillRect(0, 0, 512, 512);
-  const cells = [[256, 256, 70], [256, 120, 62], [256, 392, 62], [140, 190, 66], [372, 190, 66], [140, 322, 66], [372, 322, 66], [70, 256, 50], [442, 256, 50], [256, 30, 40], [256, 482, 40]];
-  for (const [cx, cy, r] of cells) { const g = x.createRadialGradient(cx, cy, 4, cx, cy, r); g.addColorStop(0, '#9a7a40'); g.addColorStop(0.6, '#6e5530'); g.addColorStop(1, '#3a2e1a'); x.fillStyle = g; x.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + 0.5; x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } x.fill();
-    x.strokeStyle = 'rgba(30,22,10,0.35)'; for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * r * 0.9, cy + Math.sin(a) * r * 0.9); x.stroke(); } }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })());
-const skinTex = () => tk || (tk = hairTexture('#6a6a5a', (x, N, r) => { for (let i = 0; i < 160; i++) { x.fillStyle = 'rgba(40,38,30,0.5)'; x.beginPath(); x.ellipse(r() * N, r() * N, 6 + r() * 6, 5 + r() * 5, 0, 0, Math.PI * 2); x.fill(); x.strokeStyle = 'rgba(210,205,180,0.5)'; x.stroke(); } }, 61, [2, 2], 0));
+const shellTex = () => ts || (ts = (() => { const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), im = x.createImageData(N, N), D = im.data, r = rng(4), S = [];
+  /* keping skut: 5 tengah (vertebral), 4 pasang samping (kostal), 24 tepi (marginal); batasnya = jarak sama ke dua pusat terdekat */
+  for (const X of [1.12, 0.6, 0.04, -0.52, -1.05]) S.push([X, 0, 1]); for (const X of [0.86, 0.32, -0.24, -0.78]) for (const s of [1, -1]) S.push([X, s * 0.62, 1]); for (let k = 0; k < 24; k++) { const a = (k + 0.5) / 24 * Math.PI * 2; S.push([Math.cos(a) * 1.52, Math.sin(a) * 1.17, 0.42]); }
+  const W = S.map(() => 0.85 + r() * 0.3), A = S.map(() => Array.from({ length: 26 }, () => r()));
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const z = (i / N - 0.5) * 2.6, X = (0.5 - j / N) * 3.3; let d1 = 9, d2 = 9, k = 0; for (let q = 0; q < S.length; q++) { const dx = X - S[q][0], dz = (z - S[q][1]) * 0.92, d = Math.sqrt(dx * dx + dz * dz) / S[q][2] ** 0.35; if (d < d1) { d2 = d1; d1 = d; k = q; } else if (d < d2) d2 = d; }
+    const e = d2 - d1, a = (Math.atan2(z - S[k][1], X - S[k][0] + 0.12) / Math.PI / 2 + 0.5) * 26, a0 = Math.floor(a) % 26, f = a - Math.floor(a), ray = A[k][a0] * (1 - f) + A[k][(a0 + 1) % 26] * f, t = Math.min(1, d1 * 2.4), g = Math.max(0, Math.min(1, (ray - 0.42) * 4)) * (0.35 + 0.65 * t), b = Math.min(1, e / 0.035), n = 0.96 + 0.08 * Math.sin(i * 0.11 + 2 * Math.sin(j * 0.05)) * Math.sin(j * 0.09), m = W[k] * n * (0.3 + 0.7 * b), o = (j * N + i) * 4; D[o] = (72 + 96 * g) * m; D[o + 1] = (62 + 66 * g) * m; D[o + 2] = (34 + 22 * g) * m; D[o + 3] = 255; }
+  x.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })());
+/* kulit: sisik cokelat tua bertepi kuning pucat, rapat */
+const skinTex = () => tk || (tk = (() => { const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), r = rng(9); x.fillStyle = '#b3a67a'; x.fillRect(0, 0, N, N); for (let j = 0; j < 13; j++) for (let i = 0; i < 12; i++) { const a = (i + (j % 2) * 0.5) * N / 12 + (r() - 0.5) * 4, b = (j + 0.5) * N / 13, R = N / 25; for (const [ox, oy] of [[0, 0], [-N, 0]]) { const kk = 0.75 + r() * 0.5; x.fillStyle = 'rgb(' + [74, 66, 44].map((v) => v * kk | 0).join(',') + ')'; x.beginPath(); for (let k = 0; k < 6; k++) x.lineTo(a + ox + Math.cos(k * 1.047 + 0.5) * R * (0.95 + r() * 0.15), b + oy + Math.sin(k * 1.047 + 0.5) * R * (0.9 + r() * 0.12)); x.fill(); } } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.62, 0.62); t.anisotropy = 4; return t; })());
 
 export default {
   id: 'penyu', dist: [6.5, 13], groundY: -0.5, worldScale: 0.42, hitR: 0.8, hitY: 0.2, muscleShrink: 0.86,
@@ -26,7 +30,7 @@ export default {
   capText: (s) => s > 0.6 ? 'Penyu aktif berenang: napas lebih sering dan jantung berdetak lebih cepat. Penyu berdarah dingin, jadi angkanya ikut suhu air.' : 'Penyu beristirahat: detak jantung bisa sangat lambat. Saat tidur di dasar laut, penyu dapat menahan napas berjam-jam.',
   bodyParts(sh) {
     setSH(sh);
-    const shellG = ell([1.55, 0.52, 1.2], [0, 0.05, 0], 30); { const p = shellG.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.05) p.setY(i, 0.05 + (p.getY(i) - 0.05) * 0.35); shellG.computeVertexNormals(); }
+    const shellG = ell([1.55, 0.56, 1.2], [0, 0.05, 0], 60); { const p = shellG.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.05) p.setY(i, 0.05 + (p.getY(i) - 0.05) * 0.35); /* tepi bergerigi halus, meruncing ke belakang */ for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = Math.hypot(x / 1.55, z / 1.2), a = Math.atan2(z / 1.2, x / 1.55), e = Math.max(0, (q - 0.8) / 0.2), k = 1 + 0.03 * e * Math.cos(a * 24); p.setX(i, x * k); p.setZ(i, z * k * (x < 0 ? 1 - 0.16 * Math.pow(-x / 1.55, 2) : 1)); } shellG.computeVertexNormals(); }
     /* skut dilihat dari atas */ { const p = shellG.attributes.position, uv = shellG.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, 0.5 + p.getZ(i) / 2.6, 0.5 + p.getX(i) / 3.3); }
     const body = merge([shellG, ell([1.4, 0.2, 1.05], [0, -0.12, 0], 22)]);
     const head = rel(merge([limb([1.35, -0.02, 0], [1.75, 0.05, 0], 0.26, 0.24), ell([0.42, 0.3, 0.3], [1.98, 0.08, 0], 18), ell([0.12, 0.1, 0.16], [2.36, 0.02, 0], 10)]), HEAD_P);
@@ -77,10 +81,12 @@ export default {
     return { heart, lungs };
   },
   keepDepth: ['sarang'],
-  decor(addD, organMat) {
-    const eg = []; for (let i = 0; i < 14; i++) { const a = i * 2.4, rr = 0.12 + (i % 5) * 0.06; eg.push(ell([0.1, 0.1, 0.1], [-2.6 + Math.cos(a) * rr, -0.4 + (i % 3) * 0.05, 1.9 + Math.sin(a) * rr], 10)); }
-    addD('sarang', merge(eg), organMat([0.96, 0.94, 0.88], 0.5, 0.3));
-    addD('sarang', ell([0.6, 0.06, 0.5], [-2.6, -0.48, 1.9], 16), organMat([0.75, 0.62, 0.42], 1, 0));
+  decor(addD) {
+    /* sarang: lubang di pasir berisi telur bulat putih, dan satu tukik yang baru menetas */
+    const vm = (o) => new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }, o)), X = -1.85, Z = 2.1, ps = new THREE.RingGeometry(0.001, 1.0, 56, 26).rotateX(-Math.PI / 2), p = ps.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), d = Math.hypot(x, z), y = d < 0.5 ? -0.03 : 0.2 * Math.exp(-Math.pow((d - 0.64) / 0.17, 2)); p.setXYZ(i, x + X, -0.5 + y * (1 + 0.3 * acak3(x, 0, z, 4)) + 0.014 - 0.05 * Math.max(0, d - 0.85), z + Z); } ps.computeVertexNormals();
+    const pg = ps.toNonIndexed(), cl = []; { const q = pg.attributes.position; for (let i = 0; i < q.count; i++) { const k = campur(W(0.92, 0.82, 0.62), W(0.74, 0.62, 0.42), 0.5 + 0.5 * acak3(q.getX(i), q.getY(i) * 5, q.getZ(i), 3)); cl.push(k.r, k.g, k.b); } pg.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); } addD('sarang', pg, vm({ roughness: 1 }));
+    const eg = []; for (let i = 0; i < 24; i++) { const a = i * 2.4, R = 0.1 * Math.sqrt(i % 15), h = Math.floor(i / 15); eg.push(bola(0.092, [X + Math.cos(a) * R * 1.15, -0.4 + h * 0.13, Z + Math.sin(a) * R * 1.15], 14, W(0.97, 0.95, 0.89))); } addD('sarang', mg(eg), vm({ roughness: 0.4 }));
+    const g = [bola([0.17, 0.075, 0.13], [0, 0.07, 0], 16, (v) => campur(W(0.16, 0.17, 0.17), W(0.3, 0.3, 0.28), 0.5 + 0.5 * Math.sin(v.x * 50) * Math.sin(v.z * 50))), bola([0.065, 0.05, 0.05], [0.21, 0.08, 0], 12, W(0.18, 0.18, 0.18)), ...[1, -1].flatMap((s) => [bola([0.012, 0.012, 0.012], [0.245, 0.1, s * 0.035], 6, W(0.02, 0.02, 0.02)), pipa([[0.1, 0.05, s * 0.09], [0.13, 0.03, s * 0.2], [0.02, 0.02, s * 0.31]], (t) => 0.035 * (1 - 0.6 * t), 8, 6, W(0.14, 0.15, 0.16)), pipa([[-0.12, 0.04, s * 0.08], [-0.2, 0.02, s * 0.15]], [0.03, 0.016], 4, 6, W(0.14, 0.15, 0.16))])]; addD('sarang', mg(g).rotateY(-0.7).translate(-0.72, -0.49, 2.75), vm({ roughness: 0.5 }));
   },
   food: { main: [[2.4, 0.0, 0], [1.6, 0.0, 0], [1.1, -0.05, -0.1], [0.6, -0.12, -0.22], ...GUT], n: 28 },
 };

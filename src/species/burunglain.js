@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { merge, C, ell, limb, tube } from '../animal.js';
+import { merge, C, ell, limb, tube, canvasTex } from '../animal.js';
 import { makeBird } from './burung.js';
-import { lerp } from '../util.js';
+import { lerp, rng } from '../util.js';
+import { pipa, mg, campur, C as CP } from '../botani.js';
 
 /* Tiga burung baru dari pabrik burung, masing-masing dengan siluet sendiri. */
 const vit = (b0, b1, r0, r1) => (a) => ({ bpm: Math.round(lerp(b0, b1, a)), rr: Math.round(lerp(r0, r1, a)) });
@@ -27,8 +28,8 @@ export const SP_CENDRAWASIH = {
     const throat = tm([0.1, 0.45, 0.25], { roughness: 0.25, metalness: 0.3 }), plume = tm([0.98, 0.85, 0.3], { side: THREE.DoubleSide, roughness: 0.8 }), wire = tm([0.08, 0.06, 0.05]);
     A.head.add(new THREE.Mesh(merge([ell([0.26, 0.2, 0.3], o(1.12, 0.55, 0), 14)]), throat));
     /* bulu hias panjang dari sisi badan, menjuntai ke belakang dan sedikit ke atas, kuning ke putih */
-    const P = []; for (const s of [1, -1]) for (let k = 0; k < 14; k++) { const a = k / 13, z0 = s * (0.32 + 0.05 * Math.sin(k)); P.push(tube([[0.1, -0.05, z0], [-0.6, 0.0 + a * 0.25, z0 * 1.4 + s * a * 0.15], [-1.4 - a * 0.3, 0.1 + a * 0.5, z0 * 1.6 + s * a * 0.35], [-2.1 - a * 0.4, -0.1 + a * 0.7, z0 * 1.7 + s * a * 0.5]], 0.03 - a * 0.008, 12, 4)); }
-    A.root.add(new THREE.Mesh(merge(P), plume));
+    const P = [], rr = rng(12); for (const s of [1, -1]) for (let k = 0; k < 46; k++) { const a = rr(), b = rr(), z0 = s * (0.3 + 0.1 * b), L = 0.8 + 0.35 * rr(); P.push(pipa([[0.15 - 0.3 * b, -0.02 + 0.1 * b, z0], [-0.6 * L, 0.04 + a * 0.3, z0 * 1.35 + s * a * 0.16], [-1.5 * L, 0.16 + a * 0.6, z0 * 1.6 + s * a * 0.4], [-2.35 * L, -0.12 + a * 0.75 + 0.12 * b, z0 * 1.75 + s * a * 0.62]], (t) => 0.026 * Math.pow(1 - t, 0.5) + 0.004, 12, 4, (t) => campur(CP(0.98, 0.8, 0.16), CP(1, 0.97, 0.86), t * 0.8 + 0.1 * b))); } plume.vertexColors = true; plume.color.set(0xffffff);
+    A.root.add(new THREE.Mesh(mg(P), plume));
     /* dua kawat ekor yang melengkung */
     A.tail.add(new THREE.Mesh(merge([1, -1].map((s) => tube([[-0.45, -0.15, s * 0.05], [-1.3, -0.45, s * 0.15], [-1.9, -0.35, s * 0.35], [-2.0, -0.1, s * 0.5]], 0.012, 20, 4))), wire));
     return mats.concat([throat, plume, wire]);
@@ -55,6 +56,7 @@ export const SP_CEKAKAK = {
     addO('paruh', merge([limb([bx - 0.1, 0.68 + hy, 0], [bx + 0.64, 0.66 + hy, 0], 0.13, 0.02, 12)]), organMat([0.85, 0.15, 0.1], 0.3, 0.5)); return R; },
 };
 
+let uh = null; const ujungHitam = () => uh || (uh = canvasTex(64, (x, N) => { x.fillStyle = '#f2f2ed'; x.fillRect(0, 0, N, N); x.fillStyle = '#121212'; x.fillRect(0, 0, N, N * 0.2); }, [1, 1]));
 /* ===== JALAK BALI (Leucopsar rothschildi) ===== */
 const JB = makeBird({ id: 'jalakbali', len: 1.05, girth: 0.98, head: 1.05, neck: [0.05, 0.05], tailL: 0.85, tailW: 1.0, wingL: 1.05, wingW: 1.0, legL: 1.05, legR: 1.1,
   legCol: [0.55, 0.58, 0.65], beak: 'cone', beakCol: [0.75, 0.7, 0.55], beakL: 1.1, cheek: null, eye: { r: 0.08, iris: [0.2, 0.15, 0.1] },
@@ -66,7 +68,7 @@ export const SP_JALAK = {
   vitals: vit(320, 760, 40, 115),
   skinMats() {
     const b = JB.skinMats(), w = new THREE.MeshStandardMaterial({ color: C(0.95, 0.95, 0.93), roughness: 0.8 });
-    return { ...b, head: w, belly: w, vent: w, tail: new THREE.MeshStandardMaterial({ color: C(0.95, 0.95, 0.93), roughness: 0.8 }) };
+    return { ...b, head: w, belly: w, vent: w, tail: new THREE.MeshStandardMaterial({ map: ujungHitam(), roughness: 0.8 }) };
   },
   face(A, HP) {
     const mats = JB.face(A, HP), o = (x, y, z) => [x + JX - HP[0], y + JY - HP[1], z - HP[2]];
@@ -75,8 +77,6 @@ export const SP_JALAK = {
     A.head.add(new THREE.Mesh(merge([1, -1].map((s) => ell([0.15, 0.11, 0.05], o(1.18, 0.8, s * 0.27 * 1.05), 12))), blue));
     /* jambul putih panjang yang terkulai ke belakang */
     A.head.add(new THREE.Mesh(merge([-0.08, -0.03, 0.03, 0.08].map((z, i) => limb(o(1.0, 1.05, z), o(0.55 - i * 0.04, 1.22 - i * 0.03, z * 1.4), 0.06, 0.015, 8))), white));
-    /* ujung ekor hitam */
-    A.tail.add(new THREE.Mesh(ell([0.2, 0.06, 0.28], [-0.98, -0.47, 0], 10, [0, 0, 0.42]), black));
     return mats.concat([blue, white, black]);
   },
   organs(addO, organMat) { const R = JB.organs(addO, organMat); const K = JB.birdK;
