@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { roomEnv } from './env.js';
-import { matTanah } from './botani.js';
+import { matTanah, bola, mg, mat, kanvas, campur, pipa, acak3, kerikil, C as W3 } from './botani.js';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
 
 /* GEOLOGI dan HIDROLOGI: profil tanah, siklus batuan, dan diorama siklus air (dengan sungai).
@@ -51,9 +51,11 @@ export function stage(renderer, bg, pedR = 4.6, pedY = -0.15) {
       scene, camera, layerMeshes, state, waterFlow: { pts: {} }, sugarFlow: { pts: {} }, depthFor: () => state.depthT,
       update(dt, T, selected, hovered) {
         if (!state.user) state.yaw = state.yaw0 + 0.3 * Math.sin(T * 0.3);
+        /* adegan yang mengatur jaraknya sendiri (perbesaran): di layar sempit kamera mundur, dan cubit/gulir dari pengguna tetap dihormati */
+        const d0 = state.dist; if (!state.user) state.zk = 1; else if (state.ld && Math.abs(d0 - state.ld) > 1e-4) state.zk = clamp(state.zk * d0 / state.ld, 0.45, 2.6);
+        state.dist = -1; if (extra.tick) extra.tick(dt, T, state); if (state.dist < 0) state.dist = d0; else { state.dist *= (typeof innerWidth === 'number' && innerWidth < 760 ? 1.6 : 1) * state.zk; state.ld = state.dist; }
         const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
         camera.position.set(target.x + Math.sin(state.yaw) * cp * state.dist, target.y + sp * state.dist, target.z + Math.cos(state.yaw) * cp * state.dist); camera.lookAt(target);
-        if (extra.tick) extra.tick(dt, T, state);
         runFlows(dt, state);
         for (const id in ent) { const dim = selected && selected !== id ? 1 : 0; k[id] += (dim - k[id]) * Math.min(1, dt * 8); const glow = selected === id ? 0.16 : (hovered === id ? 0.08 : 0);
           for (const m of ent[id].mats) { if (!m.userData.base) continue; m.color.copy(m.userData.base).lerp(dimC, k[id] * 0.5); if (m.emissive && !m.userData.keepEmi) m.emissive.copy(m.userData.base).multiplyScalar(m.vertexColors || m.map ? glow * 0.3 : glow); } }
@@ -108,13 +110,15 @@ export function rockTextures() {
 export function buildRockDissect(renderer) {
   const S = stage(renderer, ['#3d2a22', '#140c0a'], 5.6), T = rockTextures();
   const pos = { beku: [-2.8, 0.85, 1.4], sedimen: [2.8, 0.85, 1.4], metamorf: [0, 0.85, -3.0] };
-  S.add('beku', new THREE.Mesh(rockGeo(1.0, 5, 3, 0.85), new THREE.MeshStandardMaterial({ map: T.beku, roughness: 0.75 }))).position.set(...pos.beku);
-  S.add('sedimen', new THREE.Mesh(rockGeo(1.0, 7, 3, 0.7), new THREE.MeshStandardMaterial({ map: T.sedimen, roughness: 0.95 }))).position.set(...pos.sedimen);
-  S.add('metamorf', new THREE.Mesh(rockGeo(1.0, 9, 3, 0.8), new THREE.MeshPhysicalMaterial({ map: T.metamorf, roughness: 0.35, clearcoat: 0.6 }))).position.set(...pos.metamorf);
+  S.add('beku', new THREE.Mesh(rockGeo(1.0, 5, 5, 0.85), new THREE.MeshStandardMaterial({ map: T.beku, roughness: 0.75 }))).position.set(...pos.beku);
+  S.add('sedimen', new THREE.Mesh(rockGeo(1.0, 7, 5, 0.7), new THREE.MeshStandardMaterial({ map: T.sedimen, roughness: 0.95 }))).position.set(...pos.sedimen);
+  S.add('metamorf', new THREE.Mesh(rockGeo(1.0, 9, 5, 0.8), new THREE.MeshPhysicalMaterial({ map: T.metamorf, roughness: 0.35, clearcoat: 0.6 }))).position.set(...pos.metamorf);
   /* magma: kolam pijar di tengah */
-  const magT = tex(256, (x, N) => { const r = rng(2); x.fillStyle = '#ff6a10'; x.fillRect(0, 0, N, N); for (let i = 0; i < 260; i++) { x.fillStyle = r() < 0.5 ? 'rgba(255,220,80,0.6)' : 'rgba(120,20,0,0.6)'; x.beginPath(); x.ellipse(r() * N, r() * N, 6 + r() * 22, 4 + r() * 12, r() * 3, 0, TAU); x.fill(); } }, [1, 1]);
-  const magM = new THREE.MeshStandardMaterial({ color: 0xffffff, map: magT, emissive: new THREE.Color(1.6, 0.5, 0.08), emissiveMap: magT, roughness: 0.6 }); magM.userData.keepEmi = true;
-  const mag = S.add('magma', new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.3, 0.25, 40), magM)); mag.position.set(0, 0.05, -0.2); mag.castShadow = false;
+  /* kerak hitam retak-retak, celahnya berpijar: batas petak = jarak sama ke dua pusat terdekat */
+  const magT = kanvas(384, 384, (x, N) => { const r = rng(2), Pt = Array.from({ length: 46 }, () => [r() * N, r() * N]), im = x.createImageData(N, N), D = im.data; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let a = 1e9, b = 1e9; const X = i + 9 * Math.sin(j * 0.07), Y = j + 9 * Math.sin(i * 0.06); for (const [px, py] of Pt) { let dx = Math.abs(X - px), dy = Math.abs(Y - py); dx = Math.min(dx, N - dx); dy = Math.min(dy, N - dy); const d = dx * dx + dy * dy; if (d < a) { b = a; a = d; } else if (d < b) b = d; } const e = Math.sqrt(b) - Math.sqrt(a), k = Math.pow(1 - smooth(0, 13, e), 1.4), n = 0.85 + 0.3 * Math.sin(i * 0.31) * Math.sin(j * 0.27), o = (j * N + i) * 4; D[o] = lerp(46 * n, 255, k); D[o + 1] = lerp(16 * n, 190, k * k); D[o + 2] = lerp(10 * n, 50, k * k * k); D[o + 3] = 255; } x.putImageData(im, 0, 0); }, true, true);
+  const magM = new THREE.MeshStandardMaterial({ color: 0xffffff, map: magT, emissive: new THREE.Color(1.5, 0.95, 0.5), emissiveMap: magT, roughness: 0.75 }); magM.userData.keepEmi = true;
+  const mag = S.add('magma', new THREE.Mesh(new THREE.CircleGeometry(1.32, 56).rotateX(-Math.PI / 2), magM)); mag.position.set(0, 0.13, -0.2); mag.castShadow = false;
+  { const r = rng(8), g = []; for (let i = 0; i < 74; i++) { const a = i * 2.4, d = 1.36 + (i % 3) * 0.16 + r() * 0.1, k = 0.16 + r() * 0.17; g.push(bola([k * 1.2, k * (1.25 - (i % 3) * 0.3), k], [Math.cos(a) * d, 0.05, Math.sin(a) * d - 0.2], 9, (v) => campur(W3(0.2, 0.17, 0.16), W3(0.4, 0.34, 0.3), 0.5 + 0.5 * acak3(v.x * 3, v.y * 3, v.z * 3, 2)), 0.28, 3)); } const m = new THREE.Mesh(mg(g), mat({ roughness: 0.95 })); m.castShadow = m.receiveShadow = true; S.scene.add(m, new THREE.Mesh(kerikil(150, 2.6, 2.2, 0.075, r, W3(0.78, 0.64, 0.44)).translate(2.9, 0.0, 3.4), mat({ roughness: 1 }))); }
   const glow = new THREE.PointLight(0xff7a2a, 6, 7, 1.6); glow.position.set(0, 0.9, -0.2); S.scene.add(glow);
   /* proses siklus sebagai partikel antar batuan */
   const P = (a) => [a[0], a[1] + 0.3, a[2]];
@@ -138,7 +142,7 @@ export function buildWaterCycleDissect(renderer) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
   const land = S.add('infiltrasi', new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })));
   /* sisi balok: lapisan tanah dan air tanah (biru) */
-  { const side = tex(256, (x, Nn) => { x.fillStyle = '#6a4a2c'; x.fillRect(0, 0, Nn, Nn); x.fillStyle = '#8a5a34'; x.fillRect(0, 0, Nn, Nn * 0.25); x.fillStyle = 'rgba(70,140,220,0.85)'; x.fillRect(0, Nn * 0.55, Nn, Nn * 0.2); x.fillStyle = '#5a5550'; x.fillRect(0, Nn * 0.75, Nn, Nn * 0.25); }, [3, 1]);
+  { const side = kanvas(1024, 192, (x, Wn, Hn) => { const q = rng(6), lap = [['#5b3d24', 0, 0.2], ['#8a5a34', 0.2, 0.5], ['#7b6a4c', 0.5, 0.78], ['#5a5550', 0.78, 1]]; for (const [c, a, b] of lap) { x.fillStyle = c; x.beginPath(); x.moveTo(0, Hn); for (let i = 0; i <= 40; i++) x.lineTo(i / 40 * Wn, a * Hn + (a ? 4 * Math.sin(i * 0.31 * Math.PI) : 0)); x.lineTo(Wn, Hn); x.fill(); } for (let i = 0; i < 2600; i++) { const y = q(); x.fillStyle = q() < 0.5 ? 'rgba(0,0,0,0.16)' : 'rgba(255,240,210,0.13)'; x.beginPath(); x.ellipse(q() * Wn, y * Hn, 0.8 + q() * (y > 0.5 ? 6 : 2.4), 0.8 + q() * (y > 0.5 ? 3.6 : 1.8), q(), 0, TAU); x.fill(); } x.fillStyle = 'rgba(60,140,225,0.62)'; x.beginPath(); x.moveTo(0, 0.8 * Hn); for (let i = 0; i <= 40; i++) x.lineTo(i / 40 * Wn, (0.56 + 0.02 * Math.sin(i * 0.25 * Math.PI)) * Hn); x.lineTo(Wn, 0.79 * Hn); x.fill(); }, true, true);
     const box = new THREE.Mesh(new THREE.BoxGeometry(SZ, 1.6, SZ), [new THREE.MeshStandardMaterial({ map: side }), new THREE.MeshStandardMaterial({ map: side }), new THREE.MeshStandardMaterial({ color: C(0.3, 0.22, 0.15) }), new THREE.MeshStandardMaterial({ color: C(0.3, 0.22, 0.15) }), new THREE.MeshStandardMaterial({ map: side }), new THREE.MeshStandardMaterial({ map: side })]);
     box.position.y = -1.25; S.add('infiltrasi', box); }
   /* danau/laut */
@@ -147,16 +151,15 @@ export function buildWaterCycleDissect(renderer) {
   /* sungai: pita air mengikuti lembah */
   const rp = []; for (let i = 0; i <= 40; i++) { const x = -4.2 + i * 0.2; rp.push(V(x, hAt(x, riverZ(x)) + 0.04, riverZ(x))); }
   const rc = new THREE.CatmullRomCurve3(rp), riverM = new THREE.MeshPhysicalMaterial({ color: C(0.25, 0.55, 0.8), roughness: 0.1, clearcoat: 1 });
-  S.add('limpasan', new THREE.Mesh(new THREE.TubeGeometry(rc, 80, 0.12, 6), riverM));
+  { const P = [], I = []; for (let i = 0; i <= 90; i++) { const c = rc.getPointAt(i / 90), t = rc.getTangentAt(i / 90), w = 0.07 + 0.13 * i / 90; for (const k of [-1, 0, 1]) P.push(c.x - t.z * w * k, c.y + 0.03 + (k ? 0 : 0.012), c.z + t.x * w * k); if (i < 90) for (const k of [0, 1]) { const a = i * 3 + k; I.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); riverM.side = THREE.DoubleSide; S.add('limpasan', new THREE.Mesh(g, riverM)); }
   /* pohon (jumlah mengikuti slider hutan) */
-  const trees = [], cone = new THREE.ConeGeometry(0.22, 0.7, 7); cone.translate(0, 0.45, 0); const trunk = new THREE.CylinderGeometry(0.04, 0.05, 0.2, 5); trunk.translate(0, 0.1, 0);
-  const tg = mergeGeometries([cone, trunk]);
-  for (let n = 0; n < 400 && trees.length < 120; n++) { const x = (R() - 0.5) * SZ * 0.9, z = (R() - 0.5) * SZ * 0.9, h = hAt(x, z); if (x > 1.6 || h > 2.9 || h < 0.1 || Math.abs(z - riverZ(x)) < 0.45) continue; trees.push({ p: V(x, h, z), s: 0.8 + R() * 0.5 }); }
+  const trees = [], tg = mg([pipa([[0, 0, 0], [0, 0.3, 0]], [0.04, 0.028], 2, 6, W3(0.36, 0.26, 0.17)), ...[0, 1, 2, 3].map((k) => bola([0.24 - k * 0.045, 0.13, 0.24 - k * 0.045], [0, 0.32 + k * 0.15, 0], 9, (v) => campur(W3(0.1, 0.27, 0.1), W3(0.34, 0.54, 0.2), (v.y - 0.2) * 1.1 + 0.25 * acak3(v.x * 6, v.y * 6, v.z * 6, 2)), 0.2, 7))]);
+  for (let n = 0; n < 900 && trees.length < 190; n++) { const x = (R() - 0.5) * SZ * 0.9, z = (R() - 0.5) * SZ * 0.9, h = hAt(x, z); if (x > 1.6 || h > 2.9 || h < 0.1 || Math.abs(z - riverZ(x)) < 0.45) continue; trees.push({ p: V(x, h, z), s: 0.8 + R() * 0.5 }); }
   trees.sort(() => R() - 0.5);
-  const treeM = new THREE.InstancedMesh(tg, new THREE.MeshStandardMaterial({ color: C(0.2, 0.42, 0.18), roughness: 0.8 }), trees.length); S.add('transpirasi', treeM);
+  const treeM = new THREE.InstancedMesh(tg, mat({ roughness: 0.85 }), trees.length); S.add('transpirasi', treeM);
   /* awan, matahari */
-  const cloudG = []; for (let i = 0; i < 9; i++) cloudG.push(new THREE.SphereGeometry(0.55 + R() * 0.35, 14, 10).translate((R() - 0.5) * 2.6, (R() - 0.5) * 0.3, (R() - 0.5) * 1.2));
-  const cloud = S.add('kondensasi', new THREE.Mesh(mergeGeometries(cloudG), new THREE.MeshStandardMaterial({ color: C(0.95, 0.96, 1.0), roughness: 0.9, transparent: true, opacity: 0.95 }))); cloud.position.set(-2.4, 6.2, -1.8);
+const cloudG = []; for (let i = 0; i < 26; i++) { const k = 0.32 + R() * 0.42, a = R() * TAU, d = Math.sqrt(R()); cloudG.push(bola([k * 1.25, k * 0.85, k], [Math.cos(a) * d * 1.9, k * 0.45 + (1 - d) * 0.5 * R(), Math.sin(a) * d * 0.95], 14, (v) => campur(W3(0.62, 0.68, 0.78), W3(1, 1, 1), (v.y + 0.35) * 1.3), 0.12, 2.4)); }
+  const cloud = S.add('kondensasi', new THREE.Mesh(mg(cloudG), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, transparent: true, opacity: 0.96 }))); cloud.position.set(-2.4, 6.2, -1.8);
   const sunM = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 1.0) }); const sun = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 14), sunM); sun.position.set(4.2, 7.5, -3); S.scene.add(sun);
   const shafts = []; for (let i = 0; i < 6; i++) shafts.push(new THREE.CylinderGeometry(0.03, 0.03, 4.5, 4).translate(-2.4 + (i - 2.5) * 0.4, 3.8, -1.8 + (i % 2) * 0.4));
   const rainM = new THREE.MeshStandardMaterial({ color: C(0.6, 0.8, 1.0), transparent: true, opacity: 0.25, depthWrite: false });

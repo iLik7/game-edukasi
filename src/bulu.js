@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
-import { C, V, mg, campur, pipa, helai, BENTUK } from './botani.js';
+import { C, V, mg, ni, pipa, helai } from './botani.js';
 
 /* BULU BURUNG sungguhan: tiap helai punya tulang bulu dan sirip kiri-kanan, disusun seperti sayap asli
    (primer di tangan, sekunder di lengan, lalu berlapis bulu penutup). Dipakai pabrik burung, ayam, dan bebek. */
@@ -20,11 +20,13 @@ export function sayapBulu(P, s) {
   /* bulu terbang */
   const ns = 11, np = 10; for (let k = 0; k < ns; k++) { const t = k / (ns - 1), z = lerp(0.04, 1.12, t) * L, x = dp(z / L / 1.72)[0] - 0.2 * W; add({ a: [x, z], th: lerp(-0.08, 0.3, t), L: lerp(1.0, 0.98, t) * W * (jr ? 1 : 0.95), W: 0.088 * L, y: -k * 0.003, k0: 0.9 + 0.1 * (k % 2), lengkung: 0.06 }); }
   for (let k = 0; k < np; k++) { const t = k / (np - 1), z = lerp(1.14, 1.68, t) * L, x = dp(z / L / 1.72)[0] - lerp(0.18, 0.06, t) * W, th = lerp(0.36, jr ? 1.5 : 1.4, Math.pow(t, 0.85)), Lp = jr ? lerp(W * 0.98, L * 0.78, t) * (1 + 0.16 * Math.sin(Math.PI * t)) : lerp(W * 0.95, L * 0.62, t) * (1 + 0.14 * Math.sin(Math.PI * t)); add({ a: [x, z], th, L: Lp, W: (jr ? 0.092 : 0.084) * L, y: -0.033 - k * 0.003, nv: 6, sempit: jr ? 0.5 * smooth(0.3, 0.55, t) : 0, k0: 0.9 + 0.1 * (k % 2), ujung: 0.8, lengkung: 0.08 }); }
+  const nTerbang = I.length;
   /* bulu penutup: besar, sedang, kecil; atas dan bawah */
   const baris = (n, mundur, Lb, Wb, y, k0, z1 = 1.62) => { for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, z = lerp(0.02, z1, t) * L, x = dp(z / L / 1.72)[0] - mundur * W, ta = smooth(0.62, 1, t); add({ a: [x, z], th: lerp(-0.05, 0.3, t) + ta * 0.95, L: Lb * W * lerp(1, 0.86, ta), W: Wb * L, y: y - k * 0.0012, nv: 3, k0: k0 * (0.92 + 0.12 * ((k * 5) % 3) / 2) }); } };
   baris(17, 0.12, 0.5, 0.07, 0.014, 1.04); baris(17, 0.06, 0.3, 0.068, 0.026, 1.12); baris(18, 0.0, 0.18, 0.062, 0.036, 1.18, 1.66); baris(14, 0.1, 0.46, 0.078, -0.052, 1.2);
-  let g = jadi(A, U, Q, I); const tp = pipa([0, 0.3, 0.62, 0.82, 1].map((t) => { const [x, z] = dp(t); return [x - 0.02 * W, tinggi(x, z) + 0.004, z]; }), (t) => lerp(0.075, 0.03, t) * (P.wingR || 1), 14, 6, C(1, 1, 1)); { const p = tp.attributes.position, u = tp.attributes.uv; for (let i = 0; i < p.count; i++) { const q = uv(p.getX(i), p.getZ(i)); u.setXY(i, q[0], q[1]); } }
-  g = mg([g, tp]); if (s < 0) { g.scale(1, 1, -1); const p = g.attributes; for (const k in p) { const a = p[k], n = a.itemSize; for (let i = 0; i < a.count; i += 3) for (let c = 0; c < n; c++) { const b = a.array[(i + 1) * n + c]; a.array[(i + 1) * n + c] = a.array[(i + 2) * n + c]; a.array[(i + 2) * n + c] = b; } } g.computeVertexNormals(); }
+  /* urutan segitiga: bulu terbang, lengan, lalu bulu penutup; dari jauh bulu penutup tidak digambar (userData.jauh) */
+  const g1 = jadi(A, U, Q, I), kt = ni(g1), bagi = (a, b) => { const q = new THREE.BufferGeometry(); for (const k in kt.attributes) { const t = kt.attributes[k]; q.setAttribute(k, new THREE.BufferAttribute(t.array.slice(a * t.itemSize, b * t.itemSize), t.itemSize)); } return q; }, tp = pipa([0, 0.3, 0.62, 0.82, 1].map((t) => { const [x, z] = dp(t); return [x - 0.02 * W, tinggi(x, z) + 0.004, z]; }), (t) => lerp(0.075, 0.03, t) * (P.wingR || 1), 14, 6, C(1, 1, 1)); { const p = tp.attributes.position, u = tp.attributes.uv; for (let i = 0; i < p.count; i++) { const q = uv(p.getX(i), p.getZ(i)); u.setXY(i, q[0], q[1]); } }
+  const g = mg([bagi(0, nTerbang), tp, bagi(nTerbang, I.length)]); g.userData.jauh = nTerbang + tp.attributes.position.count; if (s < 0) { g.scale(1, 1, -1); const p = g.attributes; for (const k in p) { const a = p[k], n = a.itemSize; for (let i = 0; i < a.count; i += 3) for (let c = 0; c < n; c++) { const b = a.array[(i + 1) * n + c]; a.array[(i + 1) * n + c] = a.array[(i + 2) * n + c]; a.array[(i + 2) * n + c] = b; } } g.computeVertexNormals(); }
   return g;
 }
 /* ekor: kipas helai yang tumbuh dari a ke arah belakang; o: n, L, W, kipas (sudut total), turun (sudut), cekung */

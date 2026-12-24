@@ -179,3 +179,13 @@ Hewan latar lain dirombak: biawak air dan kadal gurun (src/species/latar.js, tab
 Eksperimen pohon (tombol Eksperimen saat membedah pohon, atau `?objek=jati&coba=1`): tebak, coba, geser waktu, lihat akibatnya. Mesin umum `src/lab.js`, adegan `src/treelab.js`, isi `src/objects/pohon-lab.js` (kupas kulit, tutup stomata, gelap total; rujukan ada di berkas itu). Eksperimen untuk objek lain: tulis berkas data dan adegan dengan `set()` dan `update()`, lalu pakai `createLab`.
 
 Lebah: satu model di `src/bee.js` (pekerja, ratu, jantan; versi ringan `createSwarm` untuk dunia). Sarang di `src/farm.js` berisi ratu dengan pengiring, pekerja yang merayap, dan satu lebah yang menari goyang.
+
+Layar bedah dirombak (24 Des 2026): 74 layar dicek satu per satu, yang modelnya masih kasar dibuat ulang.
+- `src/botani.js`: perkakas bentuk organik (helai daun berurat, batang meruncing, tubuh dari cincin lonjong, balok tanah terpotong, irisan mikroskop, benda putar berpotongan, serasah). Pakai ini untuk objek baru, jangan kotak dan kerucut polos.
+- `src/flora3.js`: anggrek, kopi, pisang, seroja, lamun dan duyung, lidah buaya, lumut. `src/flora4.js`: rafflesia, kantong semar, edelweis Jawa, cemara gunung, padi, kaktus, jamur tiram.
+- `src/bentang.js`: zona iklim, gletser, kompos, terumbu karang, lapisan tajuk. Siklus air, siklus batuan, dan bakau diperhalus di tempatnya.
+- `src/bulu.js`: bulu burung per helai (primer, sekunder, penutup), ekor kipas, sayap terlipat ayam dan bebek. Di dunia, burung yang hinggap melipat sayap; bulu penutup tidak digambar dari jauh.
+- `src/fish.js`: ikan dirombak (mata, mulut, sisik, sirip berjari, tengkorak).
+- `src/env.js` dan `src/fx.js`: satu tekstur lingkungan dan satu jalur efek untuk semua layar bedah; hanya 3 layar terakhir yang disimpan di memori.
+- Adegan `stage()` yang mengatur jarak kameranya sendiri kini mundur di layar sempit dan menghormati cubit/gulir.
+Angka, ukuran, dan warna di diorama adalah ilustrasi. Tetap perlu validasi ahli.

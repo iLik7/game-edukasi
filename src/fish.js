@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { V3, merge, C, ell, limb, tube, canvasTex, brainGeo } from './animal.js';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
+import { simplify } from './skin.js';
 
 /* Generator ikan parametrik. Satu set parameter (P) per spesies menghasilkan:
    tubuh (loft penampang elips sepanjang sumbu x, kepala di +x), sirip, mata, sungut, tekstur sisik,
@@ -253,7 +254,7 @@ export function buildFishSchools(scene, env, list, lake) {
     const skin = new THREE.MeshStandardMaterial({ map: skinTexture(P, 512)[0], roughness: 0.45, metalness: 0.08 }), fin = new THREE.MeshStandardMaterial({ map: finTex(P), side: THREE.DoubleSide, roughness: 0.55, transparent: true });
     const eyeG = wajah(P, 12).flat();
     const eyeM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15 });
-    const finAll = merge(finGeo(P)); eyeG.push(...barbelGeo(P).map((g) => wrn(g, C(...(P.barbelCol || [0.12, 0.1, 0.09])))));
+    const finAll = simplify(merge(finGeo(P)), 0.42, 0.03);   /* di dunia: sirip diringankan */ eyeG.push(...barbelGeo(P).map((g) => wrn(g, C(...(P.barbelCol || [0.12, 0.1, 0.09])))));
     const amp = item.amp || 0.18, freq = item.freq || 6;
     [skin, fin, eyeM].forEach((m) => wave(m, amp, freq));
     const body = new THREE.InstancedMesh(loft(P, 1, 34, 16), skin, n), fins = new THREE.InstancedMesh(finAll, fin, n), eyes = new THREE.InstancedMesh(merge(eyeG), eyeM, n);
@@ -271,11 +272,11 @@ export function buildFishSchools(scene, env, list, lake) {
         const lk = G.item.lake || lake, far = Math.hypot(P.x - lk.x, P.z - lk.z) > lk.r + 35;
         G.body.visible = G.fins.visible = G.eyes.visible = !far; if (far) continue;
         const sp = G.item.speed || 0.6;
-        G.fish.forEach((f, i) => {
+        let dekat = 1e9; G.fish.forEach((f, i) => {
           const lead = G.fish[0], tgt = i === 0 || !G.item.school ? f.tgt : des.copy(lead.p).add(f.off);
           if (i === 0 || !G.item.school) { if (f.p.distanceTo(f.tgt) < 0.8) f.tgt.copy(V3(pick(G.item.depth, G.item.bedOff || 0.35, lk))); }
           des.copy(tgt).sub(f.p); const d = des.length(); if (d > 0.001) des.multiplyScalar(sp / d);
-          away.set(f.p.x - P.x, f.p.y - eyeY, f.p.z - P.z); const pd = away.length();
+          away.set(f.p.x - P.x, f.p.y - eyeY, f.p.z - P.z); const pd = away.length(); if (pd < dekat) dekat = pd;
           if (pd < 1.6) des.add(away.multiplyScalar((1.6 - pd) * 1.5 / Math.max(0.1, pd)));
           f.v.lerp(des, Math.min(1, dt * 1.2)); f.p.addScaledVector(f.v, dt);
           const bed = heightAt(f.p.x, f.p.z); f.p.y = clamp(f.p.y, bed + 0.22, WATER - 0.25);
@@ -286,6 +287,7 @@ export function buildFishSchools(scene, env, list, lake) {
           e.set(0, f.yaw, f.pitch); q.setFromEuler(e); sc.setScalar(G.scale); m4.compose(f.p, q, sc);
           G.body.setMatrixAt(i, m4); G.fins.setMatrixAt(i, m4); G.eyes.setMatrixAt(i, m4);
         });
+        G.eyes.visible = dekat < 7;   /* mata dan mulut hanya terlihat dari dekat */
         G.body.instanceMatrix.needsUpdate = G.fins.instanceMatrix.needsUpdate = G.eyes.instanceMatrix.needsUpdate = true;
       }
     },

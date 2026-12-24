@@ -79,7 +79,7 @@ export default {
     A.head.add(new THREE.Mesh(merge(g), m));
     /* rambut halus di dada dan kepala */
     const rb = [], q = rng(17); for (let i = 0; i < 420; i++) { const a = q() * Math.PI * 2, b = q() * 2 - 1, e = Math.sqrt(1 - b * b), nx = b, ny = Math.sin(a) * e, nz = Math.cos(a) * e; if (ny < -0.55) continue; const p = [0.65 + nx * 0.54, ny * 0.37, nz * 0.35], L = 0.05 + q() * 0.06; rb.push(pipa([p, [p[0] + nx * L - 0.05, p[1] + ny * L, p[2] + nz * L]], [0.012, 0.002], 1, 3, campur(W(0.2, 0.17, 0.12), W(0.8, 0.7, 0.42), q()))); }
-    const rm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, transparent: true }); A.root.add(new THREE.Mesh(mg(rb), rm));
+    const rm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, transparent: true }); const rmb = new THREE.Mesh(mg(rb), rm); rmb.userData.tiny = true; A.root.add(rmb);
     return mats.concat([m, rm]);
   },
   /* sistem trakea: lubang napas (spirakel) di sisi tubuh bercabang ke seluruh tubuh */

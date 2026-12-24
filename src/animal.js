@@ -143,6 +143,7 @@ export function buildWorldAnimal(scene, env, spec, home, seed = 404, bounds = nu
     const dxp = P.x - an.x, dzp = P.z - an.z, dp = Math.hypot(dxp, dzp);
     if (far) { const f = dp > (rigged && G0.amp > 0.05 || an.cmd ? Math.max(lodD, S > 0.12 ? 60 : 30) : lodD) * (far.visible ? 0.92 : 1);   /* yang sedang bergerak tetap beranimasi sampai 60 m */ if (f !== far.visible) { far.visible = f; A.root.visible = !f; } }
     if (tiny.length) { const v = dp < 9 + S * 30; if (v !== tiny[0].visible) for (const o of tiny) o.visible = v; }
+    if (wrist) { const dk = dp < 9 + S * 30; if (dk !== an.dk) { an.dk = dk; for (const g of A.wings) { const q = g.children[0].geometry; q.setDrawRange(0, dk ? Infinity : q.userData.jauh || Infinity); } } }
     if (home.swim) return swim(dt, T, P);
     /* pelompat maju hanya saat melayang; penyu maju hanya saat sirip mengayuh */
     const hopK = rigged === 'hop' ? hopMove(hc) : W.stroke ? (stroke < 0.45 ? 2.2 : 0) : 1;

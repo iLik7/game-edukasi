@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TAU, clamp, lerp, smooth, rng } from './util.js';
 import { stage } from './geo.js';
+import { helai, pipa, bola, mg, mat, campur, banyak, blok, matTanah, urat, BENTUK, C as W3 } from './botani.js';
 
 /* EKOSISTEM: hutan bakau (mangrove) dengan slider pasang surut, dan jamur pengurai di batang kayu lapuk
    dengan slider waktu. Di dunia: rumpun bakau di tepi danau dan batang kayu berjamur tiram di hutan. */
@@ -76,18 +77,18 @@ export function buildMangroveGrove(scene, pts, heightAt) {
 /* ================= ADEGAN BEDAH BAKAU ================= */
 export function buildMangroveDissect(renderer) {
   const S = stage(renderer, ['#2e4a52', '#0c171c'], 0), r = rng(12), W = 10, D = 4.4, M = mangroveMats();
-  const mudTex = tex(256, (x, N) => { const q = rng(4); x.fillStyle = '#3a3128'; x.fillRect(0, 0, N, N); for (let i = 0; i < 500; i++) { x.fillStyle = q() < 0.5 ? 'rgba(20,16,12,0.5)' : 'rgba(110,95,75,0.35)'; x.beginPath(); x.ellipse(q() * N, q() * N, 1 + q() * 5, 1 + q() * 3, q() * 3, 0, TAU); x.fill(); } }, [3, 1]);
   /* lumpur: balok dengan sisi depan terpotong */
-  const mud = S.add('lumpur', new THREE.Mesh(new THREE.BoxGeometry(W, 1.6, D), new THREE.MeshStandardMaterial({ map: mudTex, roughness: 0.75, metalness: 0.0 })));
-  mud.position.y = -0.8;
+  S.add('lumpur', new THREE.Mesh(blok(W, 1.6, D, 0.05, W3(0.46, 0.41, 0.36), W3(0.6, 0.53, 0.46)).translate(0, 0, D / 2), matTanah(1, 1, { vertexColors: true, roughness: 0.7 })));
+  /* roset daun tebal di ujung ranting: letaknya mengikuti tajuk, bentuknya helai sungguhan */
+  const roset = (n, L, w, a, b) => mg(Array.from({ length: n }, (_, k) => helai({ L: L * (0.8 + 0.4 * ((k * 3) % 4) / 4), W: w, a0: 0.45 + 0.12 * (k % 3), a1: 1.25 + 0.2 * (k % 3), lipat: 0.22, nu: 4, nv: 6, bentuk: BENTUK.lonjong, col: (u, v) => campur(a, b, Math.pow(1 - Math.abs(u), 6) * 0.7 + 0.2 * v) }).rotateY(k * 2.4))), tajuk = (LV, dx, ev, geo, m) => { const L = []; for (let i = 0; i < LV.length; i += ev) { LV[i].computeBoundingSphere(); const c = LV[i].boundingSphere.center; L.push([[c.x + dx, c.y - 0.05, c.z], [(r() - 0.5) * 1.1, r() * 6, (r() - 0.5) * 1.1], 0.8 + r() * 0.45, campur(W3(0.75, 0.8, 0.7), W3(1.08, 1.05, 0.9), r())]); } return banyak(geo, m, L); };
   /* lubang kepiting di sisi potongan */
   S.scene.add(Object.assign(new THREE.Mesh(tubeG([V(-0.2, 0, 1.2), V(-0.1, -0.5, 1.9), V(0.3, -0.9, D / 2 + 0.01)], 0.09, 12, 8), new THREE.MeshStandardMaterial({ color: C(0.12, 0.1, 0.08), roughness: 1 }))));
   /* Rhizophora di kiri */
   const R = rhizophora(r, 1.0), RX = -2.6;
   S.add('akartunjang', new THREE.Mesh(mergeGeometries(R.roots.map((g) => g.translate(RX, 0, 0))), M.root));
   S.add('akartunjang', new THREE.Mesh(mergeGeometries(R.bark.map((g) => g.translate(RX, 0, 0))), M.barkR));
-  S.add('daun', new THREE.Mesh(mergeGeometries(R.leaves.map((g) => g.translate(RX, 0, 0))), M.leafR));
-  S.add('propagul', new THREE.Mesh(mergeGeometries(R.props.map((g) => g.translate(RX, 0, 0))), M.prop));
+  S.add('daun', tajuk(R.leaves, RX, 3, roset(6, 0.36, 0.085, W3(0.13, 0.34, 0.1), W3(0.46, 0.62, 0.24)), mat({ map: urat('sirip'), roughness: 0.38 })));
+  { const g = []; R.props.forEach((q) => { q.computeBoundingSphere(); const c = q.boundingSphere.center, x = c.x + RX, y = c.y + 0.3, z = c.z; g.push(pipa([[x, y, z], [x + 0.02, y - 0.35, z], [x, y - 0.78, z + 0.02]], (t) => 0.036 * Math.pow(Math.sin(Math.PI * Math.min(0.98, 0.3 + t * 0.68)), 0.6), 14, 8, (t) => campur(W3(0.36, 0.52, 0.2), W3(0.5, 0.36, 0.2), t * t)), bola([0.055, 0.075, 0.055], [x, y + 0.03, z], 10, W3(0.42, 0.28, 0.16))); }); S.add('propagul', new THREE.Mesh(mg(g), mat({ roughness: 0.5 }))); }
   /* propagul yang sudah tertancap dan tumbuh */
   { const g = [new THREE.CylinderGeometry(0.04, 0.025, 0.9, 6).translate(-0.6, 0.25, 0.9)]; for (const a of [0.4, -0.4, 1.9, -1.9]) g.push(new THREE.PlaneGeometry(0.12, 0.26).translate(0, 0.13, 0).rotateZ(a * 0.6).rotateY(a).translate(-0.6, 0.72, 0.9));
     S.add('propagul', new THREE.Mesh(mergeGeometries(g), new THREE.MeshStandardMaterial({ color: C(0.38, 0.55, 0.22), side: THREE.DoubleSide, roughness: 0.5 }))); }
@@ -97,7 +98,7 @@ export function buildMangroveDissect(renderer) {
   const salt = [];
   const AL = A.leaves.map((g) => g.translate(AX, 0, 0));
   for (let i = 0; i < AL.length; i += 9) { AL[i].computeBoundingSphere(); const c = AL[i].boundingSphere.center; salt.push(ellG([0.025, 0.012, 0.025], [c.x, c.y + 0.02, c.z], 5)); }
-  S.add('daun', new THREE.Mesh(mergeGeometries(AL), M.leafA));
+  S.add('daun', tajuk(AL, 0, 3, roset(6, 0.3, 0.065, W3(0.3, 0.45, 0.24), W3(0.66, 0.72, 0.52)), mat({ map: urat('sirip'), roughness: 0.55 })));
   S.add('daun', new THREE.Mesh(mergeGeometries(salt), new THREE.MeshStandardMaterial({ color: C(0.95, 0.95, 0.92), roughness: 0.3 })));
   const pn = [], cable = [], tipsFront = [];
   for (let k = 0; k < 5; k++) { const z = -1.6 + k * 0.8, pts = []; for (let i = 0; i <= 8; i++) pts.push(V(AX - 0.1 + (i - 0) * 0.45 * (k % 2 ? 1 : -1) * 0 + (i * 0.45 - 1.8), -0.28 - Math.sin(i) * 0.04, z + Math.sin(i * 1.3) * 0.15)); cable.push(tubeG(pts, 0.04, 24, 6)); }
@@ -119,7 +120,7 @@ export function buildMangroveDissect(renderer) {
   { const fg = mergeGeometries([ellG([0.12, 0.04, 0.025], [0, 0, 0], 10), new THREE.ConeGeometry(0.035, 0.08, 4).rotateZ(Math.PI / 2).translate(-0.15, 0, 0)]); const f0 = S.add('ikan', new THREE.Mesh(fg, fm), fishes); for (let i = 1; i < 12; i++) { const m = new THREE.Mesh(fg, fm); m.userData.layer = 'ikan'; S.ent.ikan.meshes.push(m); fishes.add(m); } }
   S.scene.add(fishes);
   /* air pasang surut */
-  const water = new THREE.Mesh(new THREE.BoxGeometry(W, 1, D), new THREE.MeshPhysicalMaterial({ color: C(0.3, 0.48, 0.5), transparent: true, opacity: 0.6, roughness: 0.1, depthWrite: false }));
+  const water = new THREE.Mesh(new THREE.BoxGeometry(W - 0.16, 1, D - 0.03), new THREE.MeshPhysicalMaterial({ color: C(0.3, 0.5, 0.5), transparent: true, opacity: 0.4, roughness: 0.06, clearcoat: 1, depthWrite: false }));
   water.userData.noAO = true; S.scene.add(water);
   /* oksigen masuk lewat lentisel akar napas saat surut */
   const o2 = S.mkFlow(tipsFront.map((t) => [[t[0], t[1] + 0.5, t[2]], [t[0], t[1], D / 2 + 0.05], [t[0], -0.2, D / 2 + 0.05], [AX, -0.3, D / 2 + 0.05], [AX, 0.3, D / 2 + 0.05]]), new THREE.Color(0.6, 1.6, 2.4), 50, 0.09, { amt: (st) => clamp((0.55 - st.wl) * 3, 0, 1), spd: 0.18, jit: 0.02 });
